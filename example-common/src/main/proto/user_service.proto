@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package wheel.rpc.example.v2;
+
+option java_package = "common.protobuf";
+option java_multiple_files = true;
+option java_outer_classname = "UserServiceProto";
+
+service UserService {
+  rpc GetUser(GetUserRequest) returns (GetUserResponse);
+}
+
+message GetUserRequest {
+  string name = 1;
+}
+
+message GetUserResponse {
+  string name = 1;
+}

@@ -1,0 +1,4 @@
+failBack=tolerant.FailBackTolerantStrategy
+failFast=tolerant.FailFastTolerantStrategy
+failOver=tolerant.FailOverTolerantStrategy
+failSafe=tolerant.FailSafeTolerantStrategy

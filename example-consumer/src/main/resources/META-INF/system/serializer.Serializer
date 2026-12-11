@@ -1,0 +1,2 @@
+hessian=serializer.HessianSerializer
+jdk=serializer.JdkSerializer

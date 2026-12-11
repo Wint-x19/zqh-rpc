@@ -1,0 +1,2 @@
+etcd=registry.EtcdRegistry
+nacos=registry.NacosRegistry

@@ -1,0 +1,3 @@
+roundRobin=loadbalance.RoundRobinLoadBalancer
+random=loadbalance.RandomLoadbanlancer
+consistentHash=loadbalance.ConsistentHashLoadBalancer
