@@ -1,5 +1,9 @@
 package protocol;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * 协议常量
  *
@@ -44,4 +48,17 @@ public interface ProtocolConstant {
      * 新协议版本号（4 bit，取值范围 0~15），不兼容旧版 17 字节 V1/V2 协议。
      */
     byte PROTOCOL_VERSION = 0x1;
+
+    /**
+     * 当前支持的合法协议版本集合。
+     */
+    Set<Byte> SUPPORTED_PROTOCOL_VERSIONS = Collections.unmodifiableSet(
+            new HashSet<>(Collections.singletonList(PROTOCOL_VERSION)));
+
+    /**
+     * 判断协议版本是否合法。
+     */
+    static boolean isSupportedVersion(byte version) {
+        return SUPPORTED_PROTOCOL_VERSIONS.contains(version);
+    }
 }

@@ -157,4 +157,81 @@ public class TcpBufferHandlerWrapperTest {
             vertx.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
         }
     }
+
+    @Test
+    public void shouldRejectUnsupportedVersionImmediatelyWithoutWaitingForBody() {
+        Assert.assertTrue(ProtocolConstant.SUPPORTED_PROTOCOL_VERSIONS.contains(ProtocolConstant.PROTOCOL_VERSION));
+        Assert.assertEquals(1, ProtocolConstant.SUPPORTED_PROTOCOL_VERSIONS.size());
+
+        AtomicInteger callbackCount = new AtomicInteger();
+        TcpBufferHandlerWrapper wrapper = new TcpBufferHandlerWrapper(buf -> callbackCount.incrementAndGet());
+
+        for (byte invalidVersion : new byte[]{0, 2, 15}) {
+            Buffer badVersionHeader = buildHeader(
+                    ProtocolConstant.PROTOCOL_MAGIC,
+                    invalidVersion,
+                    (byte) ProtocolMessageTypeEnum.REQUEST.getKey(),
+                    (byte) ProtocolMessageSerializerEnum.JDK.getKey(),
+                    (byte) ProtocolMessageStatusEnum.OK.getValue(),
+                    4 * 1024 * 1024,
+                    3001L + invalidVersion);
+            try {
+                wrapper.handle(badVersionHeader);
+                Assert.fail("预期非法版本 " + invalidVersion + " 立刻抛出 IllegalArgumentException");
+            } catch (IllegalArgumentException expected) {
+                Assert.assertTrue(expected.getMessage().contains("版本"));
+            }
+        }
+        Assert.assertEquals(0, callbackCount.get());
+    }
+
+    @Test
+    public void serverShouldDisconnectImmediatelyOnUnsupportedVersionWithoutBody() throws Exception {
+        Vertx vertx = Vertx.vertx();
+        NetServer server = vertx.createNetServer();
+        NetClient client = vertx.createNetClient();
+        try {
+            TcpServerHandler serverHandler = new TcpServerHandler();
+            server.connectHandler(serverHandler);
+            CompletableFuture<Integer> portFuture = new CompletableFuture<>();
+            server.listen(0, "127.0.0.1", res -> {
+                if (res.succeeded()) {
+                    portFuture.complete(res.result().actualPort());
+                } else {
+                    portFuture.completeExceptionally(res.cause());
+                }
+            });
+            int port = portFuture.get(5, TimeUnit.SECONDS);
+
+            CompletableFuture<Void> closedFuture = new CompletableFuture<>();
+            CompletableFuture<NetSocket> socketFuture = new CompletableFuture<>();
+            client.connect(port, "127.0.0.1", res -> {
+                if (res.succeeded()) {
+                    NetSocket socket = res.result();
+                    socket.closeHandler(v -> closedFuture.complete(null));
+                    socketFuture.complete(socket);
+                } else {
+                    socketFuture.completeExceptionally(res.cause());
+                }
+            });
+            NetSocket socket = socketFuture.get(5, TimeUnit.SECONDS);
+
+            // 仅发送 16 字节非法版本头（version=2, bodyLength=4MB），不发送消息体
+            Buffer badVersionHeader = buildHeader(
+                    ProtocolConstant.PROTOCOL_MAGIC,
+                    (byte) 2,
+                    (byte) ProtocolMessageTypeEnum.REQUEST.getKey(),
+                    (byte) ProtocolMessageSerializerEnum.JDK.getKey(),
+                    (byte) ProtocolMessageStatusEnum.OK.getValue(),
+                    4 * 1024 * 1024,
+                    3002L);
+            socket.write(badVersionHeader);
+
+            closedFuture.get(3, TimeUnit.SECONDS);
+        } finally {
+            client.close();
+            server.close();
+            vertx.close().toCompletionStage().toCompletableFuture().get(5, TimeUnit.SECONDS);
+        }
+    }
 }

@@ -40,7 +40,7 @@ public class ProtocolMessageDecoder {
         byte versionAndType = buffer.getByte(1);
         byte version = (byte) ((versionAndType >>> 4) & 0x0F);
         byte type = (byte) (versionAndType & 0x0F);
-        if (version != ProtocolConstant.PROTOCOL_VERSION) {
+        if (!ProtocolConstant.isSupportedVersion(version)) {
             throw new IllegalArgumentException("不支持的协议版本: " + version);
         }
         header.setVersion(version);

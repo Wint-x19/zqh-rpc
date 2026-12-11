@@ -64,8 +64,8 @@ public final class ProtocolNegotiator {
         Set<Byte> versions = new LinkedHashSet<>();
         if (configured != null) {
             for (Byte version : configured) {
-                // 新协议版本号统一为 1，不兼容旧版协议版本。
-                if (version != null && version == ProtocolConstant.PROTOCOL_VERSION) {
+                // 新协议版本号必须在合法版本集合内，不兼容旧版协议版本。
+                if (version != null && ProtocolConstant.isSupportedVersion(version)) {
                     versions.add(version);
                 }
             }

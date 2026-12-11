@@ -23,7 +23,7 @@ public class ProtocolMessageEncoder {
             return Buffer.buffer();
         }
         ProtocolMessage.Header header = protocolMessage.getHeader();
-        if (header.getVersion() != ProtocolConstant.PROTOCOL_VERSION) {
+        if (!ProtocolConstant.isSupportedVersion(header.getVersion())) {
             throw new IllegalArgumentException("不支持的协议版本: " + header.getVersion());
         }
         if (header.getType() < 0 || header.getType() > 0x0F) {

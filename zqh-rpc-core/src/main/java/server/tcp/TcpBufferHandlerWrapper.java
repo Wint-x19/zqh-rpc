@@ -40,6 +40,12 @@ public class TcpBufferHandlerWrapper implements Handler<Buffer> {
                     if (magic != ProtocolConstant.PROTOCOL_MAGIC) {
                         throw new IllegalArgumentException("消息 magic 非法: " + magic);
                     }
+                    // 校验协议版本是否在合法版本集合中，不等消息体
+                    byte versionAndType = buffer.getByte(1);
+                    byte version = (byte) ((versionAndType >>> 4) & 0x0F);
+                    if (!ProtocolConstant.isSupportedVersion(version)) {
+                        throw new IllegalArgumentException("不支持的协议版本: " + version);
+                    }
                     // 读取消息体长度（偏移 4，4 字节对齐）
                     size = buffer.getInt(ProtocolConstant.BODY_LENGTH_OFFSET);
                     if (size < 0 || size > ProtocolConstant.MAX_BODY_LENGTH) {
