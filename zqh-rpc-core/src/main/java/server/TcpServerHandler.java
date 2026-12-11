@@ -94,28 +94,32 @@ public class TcpServerHandler implements Handler<NetSocket> {
 
     private void handleMessage(NetSocket socket, ConnectionState state, Buffer buffer) {
         try {
-            ProtocolMessage<?> protocolMessage = ProtocolMessageDecoder.decode(buffer);
-            ProtocolMessageTypeEnum type = ProtocolMessageTypeEnum.getEnumByKey(
-                    protocolMessage.getHeader().getType());
-            if (type == ProtocolMessageTypeEnum.NEGOTIATE) {
-                handleNegotiation(socket, state, protocolMessage);
-                return;
-            }
+            // 第一步：仅解析 16B Header，排空、心跳和能力不匹配均无需反序列化 Body
+            ProtocolMessage.Header header = ProtocolMessageDecoder.decodeHeader(buffer);
+            ProtocolMessageTypeEnum type = ProtocolMessageTypeEnum.getEnumByKey(header.getType());
             if (type == ProtocolMessageTypeEnum.HEART_BEAT) {
                 return;
             }
-            if (protocolMessage.getHeader().getSerializer()
-                    == ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID) {
-                if (type != ProtocolMessageTypeEnum.REQUEST
-                        || !(protocolMessage.getBody() instanceof RpcRequestEnvelope)) {
+            if (type == ProtocolMessageTypeEnum.NEGOTIATE) {
+                ProtocolMessage<?> protocolMessage = ProtocolMessageDecoder.decodeBody(header, buffer);
+                handleNegotiation(socket, state, protocolMessage);
+                return;
+            }
+            if (header.getSerializer() == ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID) {
+                if (type != ProtocolMessageTypeEnum.REQUEST) {
                     throw new IllegalArgumentException("服务端收到非法 Protobuf 消息类型: " + type);
                 }
                 if (!requestTracker.tryAcquire()) {
                     rejectedDuringDrain.incrementAndGet();
-                    sendV2Draining(socket, state, protocolMessage.getHeader());
+                    // 排空期间仅凭 16B Header 直接零反序列化回复 SERVER_DRAINING
+                    sendV2Draining(socket, state, header);
                     return;
                 }
                 try {
+                    ProtocolMessage<?> protocolMessage = ProtocolMessageDecoder.decodeBody(header, buffer);
+                    if (!(protocolMessage.getBody() instanceof RpcRequestEnvelope)) {
+                        throw new IllegalArgumentException("服务端收到非法 Protobuf 消息体");
+                    }
                     handleV2Request(
                             socket, state, castV2Request(protocolMessage), requestTracker::release);
                 } catch (Exception exception) {
@@ -124,16 +128,32 @@ public class TcpServerHandler implements Handler<NetSocket> {
                 }
                 return;
             }
-            if (type != ProtocolMessageTypeEnum.REQUEST
-                    || !(protocolMessage.getBody() instanceof RpcRequest)) {
+            if (type != ProtocolMessageTypeEnum.REQUEST) {
                 throw new IllegalArgumentException("服务端收到非法消息类型: " + type);
             }
             if (!requestTracker.tryAcquire()) {
                 rejectedDuringDrain.incrementAndGet();
-                sendV1Draining(socket, state, protocolMessage.getHeader());
+                // 排空期间仅凭 16B Header 直接零反序列化回复 SERVER_DRAINING
+                sendV1Draining(socket, state, header);
+                return;
+            }
+            if (!ensureConnectionCapability(state, header)) {
+                // 能力不匹配时仅凭 16B Header 直接零反序列化回复 BAD_REQUEST
+                try {
+                    sendError(socket, state, header,
+                            "请求使用的协议版本或序列化方式与连接协商结果不一致",
+                            requestTracker::release);
+                } catch (Exception exception) {
+                    requestTracker.release();
+                    throw exception;
+                }
                 return;
             }
             try {
+                ProtocolMessage<?> protocolMessage = ProtocolMessageDecoder.decodeBody(header, buffer);
+                if (!(protocolMessage.getBody() instanceof RpcRequest)) {
+                    throw new IllegalArgumentException("服务端收到非法消息体");
+                }
                 handleRequest(
                         socket, state, castRequest(protocolMessage), requestTracker::release);
             } catch (Exception exception) {
@@ -323,12 +343,6 @@ public class TcpServerHandler implements Handler<NetSocket> {
                                ProtocolMessage<RpcRequest> message,
                                Runnable requestCompleted) throws Exception {
         ProtocolMessage.Header requestHeader = message.getHeader();
-        if (!ensureConnectionCapability(state, requestHeader)) {
-            sendError(socket, state, requestHeader,
-                    "请求使用的协议版本或序列化方式与连接协商结果不一致",
-                    requestCompleted);
-            return;
-        }
 
         RpcResponse response;
         ProtocolMessageStatusEnum status;
