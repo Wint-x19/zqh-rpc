@@ -275,7 +275,7 @@ public final class VertxProtobufClient {
     private static ProtocolMessage.Header newHeader(ProtocolMessageTypeEnum type, long requestId) {
         ProtocolMessage.Header header = new ProtocolMessage.Header();
         header.setMagic(ProtocolConstant.PROTOCOL_MAGIC);
-        header.setVersion(ProtocolConstant.PROTOCOL_VERSION_V2);
+        header.setVersion(ProtocolConstant.PROTOCOL_VERSION);
         header.setSerializer(ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID);
         header.setType((byte) type.getKey());
         header.setStatus((byte) ProtocolMessageStatusEnum.OK.getValue());

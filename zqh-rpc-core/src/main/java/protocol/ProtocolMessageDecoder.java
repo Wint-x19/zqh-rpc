@@ -37,12 +37,18 @@ public class ProtocolMessageDecoder {
             throw new RuntimeException("消息 magic 非法");
         }
         header.setMagic(magic);
-        header.setVersion(buffer.getByte(1));
+        byte versionAndType = buffer.getByte(1);
+        byte version = (byte) ((versionAndType >>> 4) & 0x0F);
+        byte type = (byte) (versionAndType & 0x0F);
+        if (version != ProtocolConstant.PROTOCOL_VERSION) {
+            throw new IllegalArgumentException("不支持的协议版本: " + version);
+        }
+        header.setVersion(version);
+        header.setType(type);
         header.setSerializer(buffer.getByte(2));
-        header.setType(buffer.getByte(3));
-        header.setStatus(buffer.getByte(4));
-        header.setRequestId(buffer.getLong(5));
-        header.setBodyLength(buffer.getInt(13));
+        header.setStatus(buffer.getByte(3));
+        header.setBodyLength(buffer.getInt(ProtocolConstant.BODY_LENGTH_OFFSET));
+        header.setRequestId(buffer.getLong(ProtocolConstant.REQUEST_ID_OFFSET));
         if (header.getBodyLength() < 0 || header.getBodyLength() > ProtocolConstant.MAX_BODY_LENGTH) {
             throw new IllegalArgumentException("消息体长度非法: " + header.getBodyLength());
         }
@@ -52,23 +58,12 @@ public class ProtocolMessageDecoder {
                     + expectedLength + ", actual=" + buffer.length());
         }
         // 解决粘包问题，只读指定长度的数据
-        byte[] bodyBytes = buffer.getBytes(17, 17 + header.getBodyLength());
+        byte[] bodyBytes = buffer.getBytes(
+                ProtocolConstant.MESSAGE_HEADER_LENGTH,
+                ProtocolConstant.MESSAGE_HEADER_LENGTH + header.getBodyLength());
         ProtocolMessageTypeEnum messageTypeEnum = ProtocolMessageTypeEnum.getEnumByKey(header.getType());
         if (messageTypeEnum == null) {
             throw new RuntimeException("序列化消息的类型不存在");
-        }
-        if (header.getVersion() == ProtocolConstant.PROTOCOL_VERSION_V2) {
-            if (header.getSerializer() != ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID) {
-                throw new IllegalArgumentException("V2 仅支持 protobuf-binary codec");
-            }
-            switch (messageTypeEnum) {
-                case REQUEST:
-                    return new ProtocolMessage<>(header, RpcRequestEnvelope.parseFrom(bodyBytes));
-                case RESPONSE:
-                    return new ProtocolMessage<>(header, RpcResponseEnvelope.parseFrom(bodyBytes));
-                default:
-                    throw new IllegalArgumentException("V2 暂不支持消息类型: " + messageTypeEnum);
-            }
         }
         switch (messageTypeEnum) {
             case NEGOTIATE:
@@ -80,6 +75,17 @@ public class ProtocolMessageDecoder {
                 return new ProtocolMessage<>(header, bodyBytes);
             default:
                 break;
+        }
+
+        if (header.getSerializer() == ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID) {
+            switch (messageTypeEnum) {
+                case REQUEST:
+                    return new ProtocolMessage<>(header, RpcRequestEnvelope.parseFrom(bodyBytes));
+                case RESPONSE:
+                    return new ProtocolMessage<>(header, RpcResponseEnvelope.parseFrom(bodyBytes));
+                default:
+                    throw new IllegalArgumentException("Protobuf 暂不支持消息类型: " + messageTypeEnum);
+            }
         }
 
         // 普通请求 / 响应根据消息头中的编码类型反序列化。

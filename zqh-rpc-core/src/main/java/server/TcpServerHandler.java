@@ -87,11 +87,18 @@ public class TcpServerHandler implements Handler<NetSocket> {
             ProtocolMessage<?> protocolMessage = ProtocolMessageDecoder.decode(buffer);
             ProtocolMessageTypeEnum type = ProtocolMessageTypeEnum.getEnumByKey(
                     protocolMessage.getHeader().getType());
-            if (protocolMessage.getHeader().getVersion()
-                    == ProtocolConstant.PROTOCOL_VERSION_V2) {
+            if (type == ProtocolMessageTypeEnum.NEGOTIATE) {
+                handleNegotiation(socket, state, protocolMessage);
+                return;
+            }
+            if (type == ProtocolMessageTypeEnum.HEART_BEAT) {
+                return;
+            }
+            if (protocolMessage.getHeader().getSerializer()
+                    == ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID) {
                 if (type != ProtocolMessageTypeEnum.REQUEST
                         || !(protocolMessage.getBody() instanceof RpcRequestEnvelope)) {
-                    throw new IllegalArgumentException("服务端收到非法 V2 消息类型: " + type);
+                    throw new IllegalArgumentException("服务端收到非法 Protobuf 消息类型: " + type);
                 }
                 if (!requestTracker.tryAcquire()) {
                     rejectedDuringDrain.incrementAndGet();
@@ -105,13 +112,6 @@ public class TcpServerHandler implements Handler<NetSocket> {
                     requestTracker.release();
                     throw exception;
                 }
-                return;
-            }
-            if (type == ProtocolMessageTypeEnum.NEGOTIATE) {
-                handleNegotiation(socket, state, protocolMessage);
-                return;
-            }
-            if (type == ProtocolMessageTypeEnum.HEART_BEAT) {
                 return;
             }
             if (type != ProtocolMessageTypeEnum.REQUEST
@@ -201,7 +201,7 @@ public class TcpServerHandler implements Handler<NetSocket> {
 
         ProtocolMessage<RpcResponseEnvelope> responseMessage = new ProtocolMessage<>();
         responseMessage.setHeader(newHeader(
-                ProtocolConstant.PROTOCOL_VERSION_V2,
+                ProtocolConstant.PROTOCOL_VERSION,
                 ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID,
                 ProtocolMessageTypeEnum.RESPONSE,
                 headerStatus,
@@ -239,7 +239,7 @@ public class TcpServerHandler implements Handler<NetSocket> {
                 .build();
         ProtocolMessage<RpcResponseEnvelope> responseMessage = new ProtocolMessage<>();
         responseMessage.setHeader(newHeader(
-                ProtocolConstant.PROTOCOL_VERSION_V2,
+                ProtocolConstant.PROTOCOL_VERSION,
                 ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID,
                 ProtocolMessageTypeEnum.RESPONSE,
                 ProtocolMessageStatusEnum.SERVER_DRAINING,

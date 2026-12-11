@@ -35,8 +35,8 @@ public class TcpBufferHandlerWrapper implements Handler<Buffer> {
             @Override
             public void handle(Buffer buffer) {
                 if (-1 == size) {
-                    // 读取消息体长度
-                    size = buffer.getInt(13);
+                    // 读取消息体长度（偏移 4，4 字节对齐）
+                    size = buffer.getInt(ProtocolConstant.BODY_LENGTH_OFFSET);
                     if (size < 0 || size > ProtocolConstant.MAX_BODY_LENGTH) {
                         throw new IllegalArgumentException("消息体长度非法: " + size);
                     }

@@ -25,5 +25,5 @@ python -m grpc_tools.protoc \
 python consumer.py
 ```
 
-客户端使用和 Java 完全一致的 17 字节大端协议头，请求体是 `RpcRequestEnvelope`
+客户端使用和 Java 完全一致的 16 字节对齐大端协议头（版本号为 `1`，`version` 与 `type` 合并占 1 字节，`bodyLength` 位于偏移 4，`requestId` 位于偏移 8），请求体是 `RpcRequestEnvelope`
 的 Protobuf Binary，其 `payload` 是 `GetUserRequest` 的 Protobuf Binary。

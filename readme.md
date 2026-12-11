@@ -18,7 +18,7 @@ Wheel-RPC 是一个基于 Java 与 Vert.x 实现的 RPC 框架，用于学习和
 
 ## 功能特性
 
-- 自定义 17 字节大端协议头，基于消息体长度字段处理 TCP 粘包和半包。
+- 自定义 16 字节对齐大端协议头（版本号 `1`），基于消息体长度字段处理 TCP 粘包和半包。
 - 基于 Vert.x 的 NIO TCP 通信，支持长连接池、连接复用和单连接请求多路复用。
 - 使用 `requestId -> CompletableFuture` 关联并发请求与乱序响应。
 - 基于哈希时间轮统一管理请求和握手超时，正常响应、写失败和断连时会
@@ -196,7 +196,7 @@ V2 response: python-client
 ```
 
 Python 客户端不使用 Java 反射；它通过生成的 Protobuf 类构造请求，
-并按照相同的 17 字节协议头和 V2 Envelope 与 Java 服务端通信。
+并按照相同的 16 字节对齐协议头和 Protobuf Envelope 与 Java 服务端通信。
 
 ### 5. 启用注册中心的完整示例
 
@@ -398,17 +398,16 @@ rpc.gracefulShutdownResourceTimeoutMillis=5000
 
 ### 公共消息头
 
-V1 与 V2 共用 17 字节定长协议头，所有多字节整数均使用网络字节序（大端）。
+所有消息共用 16 字节定长对齐协议头（新协议版本号固定为 `1`，不兼容旧版 17 字节 V1/V2 协议），所有多字节整数均使用网络字节序（大端）。
 
-| 字段 | 长度 | 说明 |
-|---|---:|---|
-| `magic` | 1 B | 协议魔数 |
-| `version` | 1 B | 线协议版本 |
-| `serializer/codec` | 1 B | V1 序列化器或 V2 Payload Codec |
-| `type` | 1 B | 请求、响应、心跳或协商消息 |
-| `status` | 1 B | 处理结果 |
-| `requestId` | 8 B | 并发请求关联标识 |
-| `bodyLength` | 4 B | 消息体长度 |
+| 偏移 | 字段 | 长度 | 说明 |
+|---|---|---:|---|
+| `0` | `magic` | 1 B | 协议魔数 |
+| `1` | `version \| type` | 1 B | 高 4 bit 为线协议版本（固定 `1`），低 4 bit 为消息类型（请求、响应、心跳、协商等） |
+| `2` | `serializer/codec` | 1 B | 序列化器（JDK/JSON/Kryo/Hessian 或 Protobuf Payload Codec） |
+| `3` | `status` | 1 B | 处理结果 |
+| `4..7` | `bodyLength` | 4 B | 消息体长度（4 字节自然对齐） |
+| `8..15` | `requestId` | 8 B | 并发请求关联标识（8 字节自然对齐） |
 
 默认单消息体上限为 8 MiB。解码器会校验魔数、协议版本、编码类型、
 消息类型、消息体长度和完整帧长度。

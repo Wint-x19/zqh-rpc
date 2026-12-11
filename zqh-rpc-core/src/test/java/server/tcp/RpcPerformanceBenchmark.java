@@ -452,7 +452,7 @@ public final class RpcPerformanceBenchmark {
                 .build();
         ProtocolMessage<RpcRequestEnvelope> message = new ProtocolMessage<>();
         message.setHeader(header(
-                ProtocolConstant.PROTOCOL_VERSION_V2,
+                ProtocolConstant.PROTOCOL_VERSION,
                 ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID,
                 ProtocolMessageTypeEnum.REQUEST));
         message.setBody(request);

@@ -64,8 +64,8 @@ public final class ProtocolNegotiator {
         Set<Byte> versions = new LinkedHashSet<>();
         if (configured != null) {
             for (Byte version : configured) {
-                // version=2 专用于固定 Protobuf 的 V2 链路，不参与 V1 序列化握手。
-                if (version != null && version != ProtocolConstant.PROTOCOL_VERSION_V2) {
+                // 新协议版本号统一为 1，不兼容旧版协议版本。
+                if (version != null && version == ProtocolConstant.PROTOCOL_VERSION) {
                     versions.add(version);
                 }
             }
@@ -73,7 +73,7 @@ public final class ProtocolNegotiator {
         if (versions.isEmpty()) {
             if (configured != null && !configured.isEmpty()) {
                 throw new IllegalArgumentException(
-                        "V1 握手不能使用为 Protobuf 保留的协议版本 2");
+                        "仅支持新协议版本 " + ProtocolConstant.PROTOCOL_VERSION + ": " + configured);
             }
             versions.add(ProtocolConstant.PROTOCOL_VERSION);
         }

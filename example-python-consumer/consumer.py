@@ -8,13 +8,16 @@ from generated import wheel_rpc_v2_pb2
 
 
 MAGIC = 1
-VERSION_V2 = 2
+VERSION = 1
 CODEC_PROTOBUF_BINARY = 4
 TYPE_REQUEST = 0
 TYPE_RESPONSE = 1
 STATUS_OK = 20
 MAX_BODY_LENGTH = 8 * 1024 * 1024
-HEADER = struct.Struct(">BBBBBqI")
+# 16-byte aligned header:
+# [0] magic (1B), [1] version(4b)|type(4b) (1B), [2] codec (1B), [3] status (1B),
+# [4..7] body_length (4B), [8..15] request_id (8B)
+HEADER = struct.Struct(">BBBBIq")
 
 
 def receive_exact(connection, length):
@@ -43,25 +46,27 @@ def get_user(host, port, name):
         raise ValueError("RPC request body exceeds 8 MiB")
 
     request_id = time.time_ns() & ((1 << 63) - 1)
+    version_and_type = ((VERSION & 0x0F) << 4) | (TYPE_REQUEST & 0x0F)
     header = HEADER.pack(
         MAGIC,
-        VERSION_V2,
+        version_and_type,
         CODEC_PROTOBUF_BINARY,
-        TYPE_REQUEST,
         STATUS_OK,
-        request_id,
         len(body),
+        request_id,
     )
 
     with socket.create_connection((host, port), timeout=5) as connection:
         connection.sendall(header + body)
         response_header = receive_exact(connection, HEADER.size)
-        magic, version, codec, message_type, status, response_id, body_length = \
+        magic, resp_version_and_type, codec, status, body_length, response_id = \
             HEADER.unpack(response_header)
-        if magic != MAGIC or version != VERSION_V2 or codec != CODEC_PROTOBUF_BINARY:
-            raise ValueError("received an incompatible Wheel-RPC V2 frame")
+        version = (resp_version_and_type >> 4) & 0x0F
+        message_type = resp_version_and_type & 0x0F
+        if magic != MAGIC or version != VERSION or codec != CODEC_PROTOBUF_BINARY:
+            raise ValueError("received an incompatible zqh-rpc frame")
         if message_type != TYPE_RESPONSE or response_id != request_id:
-            raise ValueError("received an unmatched Wheel-RPC V2 response")
+            raise ValueError("received an unmatched zqh-rpc response")
         if body_length > MAX_BODY_LENGTH:
             raise ValueError("RPC response body exceeds 8 MiB")
 

@@ -61,7 +61,7 @@ public class ProtocolNegotiatorTest {
     }
 
     @Test(expected = IllegalArgumentException.class)
-    public void shouldReserveVersionTwoForProtobufProtocol() {
+    public void shouldRejectUnsupportedProtocolVersion() {
         RpcConfig config = new RpcConfig();
         config.setSupportedProtocolVersions(Collections.singletonList((byte) 2));
         ProtocolNegotiator.getSupportedProtocolVersions(config);
