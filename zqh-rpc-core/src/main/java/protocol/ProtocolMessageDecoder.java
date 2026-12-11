@@ -18,14 +18,24 @@ import java.io.IOException;
 public class ProtocolMessageDecoder {
 
     /**
-     * 解码
+     * 解码完整协议消息（先解 16B Header，再按需解 Body）。
      *
      * @param buffer
      * @return
      * @throws IOException
      */
-
     public static ProtocolMessage<?> decode(Buffer buffer) throws IOException {
+        ProtocolMessage.Header header = decodeHeader(buffer);
+        return decodeBody(header, buffer);
+    }
+
+    /**
+     * 仅解析并校验 16 字节协议头及帧长完整性，不拷贝也不反序列化 Body。
+     *
+     * @param buffer 完整帧（16B Header + Body）
+     * @return 解析后的消息头
+     */
+    public static ProtocolMessage.Header decodeHeader(Buffer buffer) {
         if (buffer == null || buffer.length() < ProtocolConstant.MESSAGE_HEADER_LENGTH) {
             throw new IllegalArgumentException("协议消息头不完整");
         }
@@ -51,6 +61,26 @@ public class ProtocolMessageDecoder {
         header.setRequestId(buffer.getLong(ProtocolConstant.REQUEST_ID_OFFSET));
         if (header.getBodyLength() < 0 || header.getBodyLength() > ProtocolConstant.MAX_BODY_LENGTH) {
             throw new IllegalArgumentException("消息体长度非法: " + header.getBodyLength());
+        }
+        int expectedLength = ProtocolConstant.MESSAGE_HEADER_LENGTH + header.getBodyLength();
+        if (buffer.length() != expectedLength) {
+            throw new IllegalArgumentException("协议消息长度不匹配, expected="
+                    + expectedLength + ", actual=" + buffer.length());
+        }
+        return header;
+    }
+
+    /**
+     * 基于已解析的 16 字节协议头反序列化消息体。
+     *
+     * @param header 已解析的消息头
+     * @param buffer 完整帧（16B Header + Body）
+     * @return 完整协议消息
+     * @throws IOException
+     */
+    public static ProtocolMessage<?> decodeBody(ProtocolMessage.Header header, Buffer buffer) throws IOException {
+        if (header == null || buffer == null) {
+            throw new IllegalArgumentException("协议消息头或缓冲区为空");
         }
         int expectedLength = ProtocolConstant.MESSAGE_HEADER_LENGTH + header.getBodyLength();
         if (buffer.length() != expectedLength) {

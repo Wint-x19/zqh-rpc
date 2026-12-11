@@ -90,6 +90,29 @@ public class ProtocolMessageTest {
     }
 
     @Test
+    public void testDecodeHeaderSkipsCorruptedBodyDeserialization() {
+        byte[] corruptedBody = new byte[]{(byte) 0xFF, (byte) 0xFE, 0x11, 0x22, 0x33};
+        Buffer buffer = Buffer.buffer(ProtocolConstant.MESSAGE_HEADER_LENGTH + corruptedBody.length);
+        buffer.appendByte(ProtocolConstant.PROTOCOL_MAGIC);
+        buffer.appendByte((byte) ((ProtocolConstant.PROTOCOL_VERSION << 4)
+                | ProtocolMessageTypeEnum.RESPONSE.getKey()));
+        buffer.appendByte((byte) ProtocolMessageSerializerEnum.JDK.getKey());
+        buffer.appendByte((byte) ProtocolMessageStatusEnum.OK.getValue());
+        buffer.appendInt(corruptedBody.length);
+        buffer.appendLong(987654321L);
+        buffer.appendBytes(corruptedBody);
+
+        ProtocolMessage.Header header = ProtocolMessageDecoder.decodeHeader(buffer);
+        Assert.assertEquals(ProtocolConstant.PROTOCOL_MAGIC, header.getMagic());
+        Assert.assertEquals(ProtocolConstant.PROTOCOL_VERSION, header.getVersion());
+        Assert.assertEquals((byte) ProtocolMessageTypeEnum.RESPONSE.getKey(), header.getType());
+        Assert.assertEquals((byte) ProtocolMessageSerializerEnum.JDK.getKey(), header.getSerializer());
+        Assert.assertEquals((byte) ProtocolMessageStatusEnum.OK.getValue(), header.getStatus());
+        Assert.assertEquals(corruptedBody.length, header.getBodyLength());
+        Assert.assertEquals(987654321L, header.getRequestId());
+    }
+
+    @Test
     public void testNegotiationEncodeAndDecodeWithoutBusinessSerializer() throws IOException {
         ProtocolMessage<ProtocolNegotiationRequest> protocolMessage = new ProtocolMessage<>();
         ProtocolMessage.Header header = new ProtocolMessage.Header();

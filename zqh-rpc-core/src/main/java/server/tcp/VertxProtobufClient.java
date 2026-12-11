@@ -216,17 +216,23 @@ public final class VertxProtobufClient {
         TcpBufferHandlerWrapper wrapper = new TcpBufferHandlerWrapper(
                 ProtocolEndpointRole.PROTOBUF_CLIENT,
                 buffer -> {
-            try {
-                ProtocolMessage<?> message = ProtocolMessageDecoder.decode(buffer);
-                CompletableFuture<ProtocolMessage<?>> future =
-                        context.pendingRequests.remove(message.getHeader().getRequestId());
-                if (future != null) {
-                    future.complete(message);
-                }
-            } catch (Exception e) {
-                context.close(e);
-            }
-        });
+                    CompletableFuture<ProtocolMessage<?>> future = null;
+                    try {
+                        // 先只解析 16B Header，用 requestId 取出等待中的 Future；未命中（如已超时）直接丢弃，跳过 Body 反序列化
+                        ProtocolMessage.Header header = ProtocolMessageDecoder.decodeHeader(buffer);
+                        future = context.pendingRequests.remove(header.getRequestId());
+                        if (future == null) {
+                            return;
+                        }
+                        ProtocolMessage<?> message = ProtocolMessageDecoder.decodeBody(header, buffer);
+                        future.complete(message);
+                    } catch (Exception e) {
+                        if (future != null) {
+                            future.completeExceptionally(e);
+                        }
+                        context.close(e);
+                    }
+                });
         context.socket.handler(buffer -> {
             try {
                 wrapper.handle(buffer);
