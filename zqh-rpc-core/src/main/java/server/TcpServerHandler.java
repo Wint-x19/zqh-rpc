@@ -70,7 +70,15 @@ public class TcpServerHandler implements Handler<NetSocket> {
         connections.add(netSocket);
         TcpBufferHandlerWrapper wrapper = new TcpBufferHandlerWrapper(
                 buffer -> handleMessage(netSocket, state, buffer));
-        netSocket.handler(wrapper);
+        netSocket.handler(buffer -> {
+            try {
+                wrapper.handle(buffer);
+            } catch (RuntimeException e) {
+                System.err.println("RPC TCP 协议头校验失败: " + e.getMessage());
+                state.close();
+                netSocket.close();
+            }
+        });
         netSocket.exceptionHandler(throwable -> {
             System.err.println("RPC TCP 连接异常: " + throwable.getMessage());
             state.close();

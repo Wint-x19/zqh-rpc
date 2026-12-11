@@ -212,7 +212,7 @@ public final class VertxProtobufClient {
     }
 
     private static void installHandlers(ConnectionContext context) {
-        context.socket.handler(new TcpBufferHandlerWrapper(buffer -> {
+        TcpBufferHandlerWrapper wrapper = new TcpBufferHandlerWrapper(buffer -> {
             try {
                 ProtocolMessage<?> message = ProtocolMessageDecoder.decode(buffer);
                 CompletableFuture<ProtocolMessage<?>> future =
@@ -223,7 +223,14 @@ public final class VertxProtobufClient {
             } catch (Exception e) {
                 context.close(e);
             }
-        }));
+        });
+        context.socket.handler(buffer -> {
+            try {
+                wrapper.handle(buffer);
+            } catch (RuntimeException e) {
+                context.close(e);
+            }
+        });
         context.socket.exceptionHandler(context::close);
         context.socket.closeHandler(ignored -> context.close(
                 new IllegalStateException("V2 RPC TCP 连接已关闭")));

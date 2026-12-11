@@ -35,6 +35,11 @@ public class TcpBufferHandlerWrapper implements Handler<Buffer> {
             @Override
             public void handle(Buffer buffer) {
                 if (-1 == size) {
+                    // 读完 16 字节协议头后先校验 magic，非法魔数立刻抛异常断连，不等消息体
+                    byte magic = buffer.getByte(0);
+                    if (magic != ProtocolConstant.PROTOCOL_MAGIC) {
+                        throw new IllegalArgumentException("消息 magic 非法: " + magic);
+                    }
                     // 读取消息体长度（偏移 4，4 字节对齐）
                     size = buffer.getInt(ProtocolConstant.BODY_LENGTH_OFFSET);
                     if (size < 0 || size > ProtocolConstant.MAX_BODY_LENGTH) {
