@@ -16,6 +16,7 @@ import model.RpcRequest;
 import model.RpcResponse;
 import model.ServiceMetaInfo;
 import protocol.ProtocolConstant;
+import protocol.ProtocolEndpointRole;
 import protocol.ProtocolMessage;
 import protocol.ProtocolMessageDecoder;
 import protocol.ProtocolMessageEncoder;
@@ -226,7 +227,9 @@ public final class VertxTcpClient {
     }
 
     private static void installHandlers(ConnectionContext context) {
-        TcpBufferHandlerWrapper wrapper = new TcpBufferHandlerWrapper(buffer -> {
+        TcpBufferHandlerWrapper wrapper = new TcpBufferHandlerWrapper(
+                ProtocolEndpointRole.CLIENT,
+                buffer -> {
             try {
                 ProtocolMessage<?> message = ProtocolMessageDecoder.decode(buffer);
                 CompletableFuture<ProtocolMessage<?>> future =

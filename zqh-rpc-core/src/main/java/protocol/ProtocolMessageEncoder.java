@@ -33,6 +33,11 @@ public class ProtocolMessageEncoder {
         if (messageType == null) {
             throw new IllegalArgumentException("未知的消息类型: " + header.getType());
         }
+        if (header.getSerializer() == ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID
+                && messageType != ProtocolMessageTypeEnum.REQUEST
+                && messageType != ProtocolMessageTypeEnum.RESPONSE) {
+            throw new IllegalArgumentException("Protobuf 协议仅支持 REQUEST/RESPONSE 消息类型: " + messageType);
+        }
 
         byte[] bodyBytes;
         switch (messageType) {

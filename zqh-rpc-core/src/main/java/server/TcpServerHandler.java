@@ -14,6 +14,7 @@ import lifecycle.InFlightRequestTracker;
 import model.RpcRequest;
 import model.RpcResponse;
 import protocol.ProtocolConstant;
+import protocol.ProtocolEndpointRole;
 import protocol.ProtocolMessage;
 import protocol.ProtocolMessageDecoder;
 import protocol.ProtocolMessageEncoder;
@@ -69,6 +70,7 @@ public class TcpServerHandler implements Handler<NetSocket> {
         }
         connections.add(netSocket);
         TcpBufferHandlerWrapper wrapper = new TcpBufferHandlerWrapper(
+                ProtocolEndpointRole.SERVER,
                 buffer -> handleMessage(netSocket, state, buffer));
         netSocket.handler(buffer -> {
             try {

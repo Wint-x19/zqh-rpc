@@ -15,6 +15,7 @@ import io.vertx.core.net.NetSocket;
 import lifecycle.ServerDrainingException;
 import model.ServiceMetaInfo;
 import protocol.ProtocolConstant;
+import protocol.ProtocolEndpointRole;
 import protocol.ProtocolMessage;
 import protocol.ProtocolMessageDecoder;
 import protocol.ProtocolMessageEncoder;
@@ -212,7 +213,9 @@ public final class VertxProtobufClient {
     }
 
     private static void installHandlers(ConnectionContext context) {
-        TcpBufferHandlerWrapper wrapper = new TcpBufferHandlerWrapper(buffer -> {
+        TcpBufferHandlerWrapper wrapper = new TcpBufferHandlerWrapper(
+                ProtocolEndpointRole.PROTOBUF_CLIENT,
+                buffer -> {
             try {
                 ProtocolMessage<?> message = ProtocolMessageDecoder.decode(buffer);
                 CompletableFuture<ProtocolMessage<?>> future =
