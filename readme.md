@@ -23,7 +23,7 @@ Wheel-RPC 是一个基于 Java 与 Vert.x 实现的 RPC 框架，用于学习和
 - 基于哈希时间轮统一管理请求和握手超时，正常响应、写失败和断连时会
   及时取消任务并释放 Future 引用。
 - 支持 Etcd 和 Nacos 服务注册发现、心跳续期、客户端缓存与变更监听。
-- 提供轮询、随机和一致性哈希（FNV-1a 散列 + 160 虚拟节点 + 拓扑快照缓存）负载均衡策略。
+- 提供轮询、随机、一致性哈希（FNV-1a 散列 + 160 虚拟节点 + 拓扑快照缓存）和最少活跃数优先（`leastActive`）负载均衡策略。
 - 基于责任链构建统一的消费端和提供端过滤器（Java 代理与 Protobuf 共用同一套消费端 7 级管道），集成 Deadline、协议过滤、负载均衡、
   令牌桶限流、实例级熔断与幂等重试。
 - 服务端缓存本地服务单例与反射 `Method` 元数据，并支持按需开启有界业务线程池（`rpc.serverWorkerThreads`，默认 `0` 保持 EventLoop 低延迟直跑）。
@@ -386,7 +386,7 @@ rpc.gracefulShutdownResourceTimeoutMillis=5000
 | `rpc.supportedProtocolVersions` | `1` | 参与能力协商与校验的线协议版本（当前仅支持 `1`） |
 | `rpc.negotiationTimeoutMillis` | `3000` | Java 链路连接能力协商超时 |
 | `rpc.requestTimeoutMillis` | `5000` | RPC 请求超时 |
-| `rpc.loadBalancer` | `roundRobin` | `roundRobin` / `random` / `consistentHash` |
+| `rpc.loadBalancer` | `roundRobin` | `roundRobin` / `random` / `consistentHash` / `leastActive` |
 | `rpc.retryStrategy` | `no` | `no` / `fixedInterval`；仅幂等方法可重试 |
 | `rpc.serverWorkerThreads` | `0` | 服务端业务线程池大小；`0` 表示 EventLoop 直跑，`> 0` 启用有界工作线程池隔离 |
 | `rpc.serverWorkerQueueCapacity` | `1024` | 服务端业务线程池等待队列容量（`serverWorkerThreads > 0` 时生效） |

@@ -6,6 +6,7 @@ import filter.ExceptionClassifier;
 import filter.RpcFilter;
 import filter.RpcFilterChain;
 import lifecycle.ServerDrainingException;
+import loadbalance.ActiveRequestCounter;
 import model.ServiceMetaInfo;
 import protocol.ProtocolNegotiationException;
 
@@ -38,6 +39,7 @@ public final class LoadBalancerFilter
                 throw new IllegalStateException("负载均衡器未从候选集合中选出有效实例");
             }
             context.setSelectedInstance(selected);
+            ActiveRequestCounter.increment(selected);
             try {
                 return chain.proceed(context);
             } catch (Exception exception) {
@@ -67,6 +69,8 @@ public final class LoadBalancerFilter
                 circuitRejected |= circuitOpen;
                 lastUnavailable = exception;
                 remaining.remove(selected);
+            } finally {
+                ActiveRequestCounter.decrement(selected);
             }
         }
         if (!circuitRejected && lastBackpressureFailure == null

@@ -5,6 +5,7 @@ import lifecycle.ServerDrainingException;
 import circuitbreaker.CircuitBreakerManager;
 import com.google.protobuf.StringValue;
 import config.RpcConfig;
+import loadbalance.ActiveRequestCounter;
 import loadbalance.LoadBalancer;
 import model.RpcRequest;
 import model.RpcResponse;
@@ -29,6 +30,7 @@ public class ConsumerFilterPipelineTest {
     public void tearDown() {
         RateLimiterManager.clear();
         CircuitBreakerManager.clear();
+        ActiveRequestCounter.clear();
     }
 
     @Test

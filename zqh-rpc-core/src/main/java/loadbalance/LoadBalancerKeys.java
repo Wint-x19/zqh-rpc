@@ -12,4 +12,9 @@ public interface LoadBalancerKeys {
 
     String CONSISTENT_HASH = "consistentHash";
 
+    /**
+     * 最少活跃数优先
+     */
+    String LEAST_ACTIVE = "leastActive";
+
 }
