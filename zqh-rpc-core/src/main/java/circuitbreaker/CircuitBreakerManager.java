@@ -29,6 +29,8 @@ public final class CircuitBreakerManager {
                     config.getCircuitBreakerWindowSize(),
                     config.getCircuitBreakerMinimumCalls(),
                     config.getCircuitBreakerFailureRateThreshold(),
+                    config.getCircuitBreakerSlowCallDurationThresholdMillis(),
+                    config.getCircuitBreakerSlowCallRateThreshold(),
                     config.getCircuitBreakerOpenDurationMillis(),
                     config.getCircuitBreakerHalfOpenPermittedCalls());
         });
@@ -39,6 +41,8 @@ public final class CircuitBreakerManager {
                 config.getCircuitBreakerWindowSize(),
                 config.getCircuitBreakerMinimumCalls(),
                 config.getCircuitBreakerFailureRateThreshold(),
+                config.getCircuitBreakerSlowCallDurationThresholdMillis(),
+                config.getCircuitBreakerSlowCallRateThreshold(),
                 config.getCircuitBreakerOpenDurationMillis(),
                 config.getCircuitBreakerHalfOpenPermittedCalls());
     }

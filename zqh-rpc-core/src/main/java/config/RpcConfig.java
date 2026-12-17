@@ -108,6 +108,10 @@ public class RpcConfig {
     private int circuitBreakerMinimumCalls = 10;
     /** 触发熔断的失败率百分比。 */
     private double circuitBreakerFailureRateThreshold = 50D;
+    /** 慢调用耗时阈值（毫秒）；耗时 >= 该值视为慢调用，<= 0 表示关闭慢调用比例熔断。 */
+    private long circuitBreakerSlowCallDurationThresholdMillis = 2000L;
+    /** 触发熔断的慢调用比例百分比 (0, 100]，仅在慢调用耗时阈值 > 0 时生效。 */
+    private double circuitBreakerSlowCallRateThreshold = 50D;
     /** OPEN 状态保持时间。 */
     private long circuitBreakerOpenDurationMillis = 10_000L;
     /** HALF_OPEN 状态允许的并发探测数。 */

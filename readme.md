@@ -363,6 +363,8 @@ rpc.circuitBreakerEnabled=true
 rpc.circuitBreakerWindowSize=20
 rpc.circuitBreakerMinimumCalls=10
 rpc.circuitBreakerFailureRateThreshold=50
+rpc.circuitBreakerSlowCallDurationThresholdMillis=2000
+rpc.circuitBreakerSlowCallRateThreshold=50
 rpc.circuitBreakerOpenDurationMillis=10000
 rpc.circuitBreakerHalfOpenPermittedCalls=1
 
@@ -388,6 +390,9 @@ rpc.gracefulShutdownResourceTimeoutMillis=5000
 | `rpc.requestTimeoutMillis` | `5000` | RPC 请求超时 |
 | `rpc.loadBalancer` | `roundRobin` | `roundRobin` / `random` / `consistentHash` / `leastActive` |
 | `rpc.retryStrategy` | `no` | `no` / `fixedInterval`；仅幂等方法可重试 |
+| `rpc.circuitBreakerFailureRateThreshold` | `50` | 触发实例熔断的失败率百分比 `(0, 100]` |
+| `rpc.circuitBreakerSlowCallDurationThresholdMillis` | `2000` | 慢调用判定阈值（ms），`0` 表示关闭慢调用比例熔断 |
+| `rpc.circuitBreakerSlowCallRateThreshold` | `50` | 触发实例熔断的慢调用比例百分比 `(0, 100]` |
 | `rpc.serverWorkerThreads` | `0` | 服务端业务线程池大小；`0` 表示 EventLoop 直跑，`> 0` 启用有界工作线程池隔离 |
 | `rpc.serverWorkerQueueCapacity` | `1024` | 服务端业务线程池等待队列容量（`serverWorkerThreads > 0` 时生效） |
 | `rpc.clientWriteQueueHighWaterMarkBytes` | `1048576` | 客户端写队列高水位 |
@@ -492,8 +497,9 @@ Logging -> Client RateLimit -> Deadline -> Compatibility Filter
 Logging -> Deadline -> Server RateLimit -> Service Invocation -> Error Mapping
 ```
 
-限流、背压、协商失败、服务端 draining 和 Deadline 超时不计入熔断失败率，
-也不会在同一实例原地重试。只有显式标记 `@RpcIdempotent` 的 Java 方法才可以进入重试链。
+限流、背压、协商失败、服务端 draining 和线程中断不计入熔断失败率与慢调用比例，
+也不会在同一实例原地重试。当窗口内失败率或慢调用比例任一达到阈值时即触发实例熔断，
+半开探测期同样按双阈值决定恢复或重新熔断。只有显式标记 `@RpcIdempotent` 的 Java 方法才可以进入重试链。
 
 ### Netty 写队列水位
 

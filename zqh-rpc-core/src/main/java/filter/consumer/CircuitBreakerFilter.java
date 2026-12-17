@@ -31,11 +31,13 @@ public final class CircuitBreakerFilter
         if (!breaker.tryAcquirePermission()) {
             throw new CircuitBreakerOpenException("服务实例已熔断: " + instanceKey);
         }
+        long startNanos = System.nanoTime();
         try {
             Object response = chain.proceed(context);
-            breaker.onSuccess();
+            breaker.onSuccess(System.nanoTime() - startNanos);
             return response;
         } catch (Exception exception) {
+            long durationNanos = System.nanoTime() - startNanos;
             if (ExceptionClassifier.hasCause(exception, ProtocolNegotiationException.class)
                     || ExceptionClassifier.hasCause(exception, RateLimitExceededException.class)
                     || ExceptionClassifier.hasCause(exception, IoBackpressureException.class)
@@ -43,7 +45,7 @@ public final class CircuitBreakerFilter
                     || ExceptionClassifier.hasCause(exception, InterruptedException.class)) {
                 breaker.onIgnored();
             } else {
-                breaker.onFailure();
+                breaker.onFailure(durationNanos);
             }
             throw exception;
         }

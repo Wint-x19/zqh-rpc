@@ -227,6 +227,41 @@ public class ConsumerFilterPipelineTest {
         Assert.assertEquals("pb-failover-ok", result.getValue());
     }
 
+    @Test
+    public void slowCallRateCircuitOpenShouldFailoverToHealthyInstance() throws Exception {
+        RpcConfig config = baseConfig();
+        config.setClientRateLimitEnabled(false);
+        config.setCircuitBreakerWindowSize(2);
+        config.setCircuitBreakerMinimumCalls(2);
+        config.setCircuitBreakerFailureRateThreshold(100D);
+        config.setCircuitBreakerSlowCallDurationThresholdMillis(30L);
+        config.setCircuitBreakerSlowCallRateThreshold(50D);
+
+        ServiceMetaInfo slowInstance = provider("127.0.0.1", 8011);
+        ServiceMetaInfo healthyInstance = provider("127.0.0.1", 8012);
+        List<ServiceMetaInfo> candidates = Arrays.asList(slowInstance, healthyInstance);
+        LoadBalancer alwaysFirst = (params, instances) -> instances.get(0);
+
+        // 前 2 次调用落到 slowInstance，均正常返回但耗时超过 30ms，触发慢调用熔断
+        for (int i = 0; i < 2; i++) {
+            ConsumerFilterContext slowCall = context(config, candidates, alwaysFirst);
+            RpcResponse resp = ConsumerFilterPipeline.invoke(slowCall, invocation -> {
+                Assert.assertEquals(8011, invocation.getSelectedInstance().getServicePort().intValue());
+                Thread.sleep(45L);
+                return RpcResponse.builder().data("slow-ok").build();
+            });
+            Assert.assertEquals("slow-ok", resp.getData());
+        }
+
+        // 第 3 次调用时 slowInstance 已被慢调用熔断，应自动摘除并切流到 healthyInstance
+        ConsumerFilterContext failoverCall = context(config, candidates, alwaysFirst);
+        RpcResponse resp = ConsumerFilterPipeline.invoke(failoverCall, invocation -> {
+            Assert.assertEquals(8012, invocation.getSelectedInstance().getServicePort().intValue());
+            return RpcResponse.builder().data("healthy-ok").build();
+        });
+        Assert.assertEquals("healthy-ok", resp.getData());
+    }
+
     private RpcResponse invoke(RpcConfig config,
                                List<ServiceMetaInfo> candidates,
                                AtomicInteger transports) throws Exception {
