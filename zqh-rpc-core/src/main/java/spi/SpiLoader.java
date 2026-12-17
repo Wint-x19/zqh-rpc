@@ -81,17 +81,17 @@ public class SpiLoader {
         }
         // 获取到要加载的实现类型
         Class<?> implClass = keyClassMap.get(key);
-        // 从实例缓存中加载指定类型的实例
+        // 从实例缓存中原子获取或创建指定类型的单例实例
         String implClassName = implClass.getName();
-        if (!instanceCache.containsKey(implClassName)) {
+        Object instance = instanceCache.computeIfAbsent(implClassName, name -> {
             try {
-                instanceCache.put(implClassName, implClass.newInstance());
-            } catch (InstantiationException | IllegalAccessException e) {
-                String errorMsg = String.format("%s 类实例化失败", implClassName);
+                return implClass.getDeclaredConstructor().newInstance();
+            } catch (Exception e) {
+                String errorMsg = String.format("%s 类实例化失败", name);
                 throw new RuntimeException(errorMsg, e);
             }
-        }
-        return (T) instanceCache.get(implClassName);
+        });
+        return (T) instance;
     }
 
     /**

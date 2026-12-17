@@ -1,18 +1,14 @@
 package server;
 
 import backpressure.WriteQueueWaterMarkController;
-import com.google.protobuf.Message;
 import config.RpcApplication;
 import config.RpcConfig;
-import filter.RpcDeadlineExceededException;
-import filter.provider.ProviderFilterContext;
-import filter.provider.ProviderFilterPipeline;
+import io.vertx.core.Context;
 import io.vertx.core.Handler;
+import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.net.NetSocket;
 import lifecycle.InFlightRequestTracker;
-import model.RpcRequest;
-import model.RpcResponse;
 import protocol.ProtocolConstant;
 import protocol.ProtocolEndpointRole;
 import protocol.ProtocolMessage;
@@ -23,46 +19,79 @@ import protocol.ProtocolMessageTypeEnum;
 import protocol.ProtocolNegotiationRequest;
 import protocol.ProtocolNegotiationResponse;
 import protocol.ProtocolNegotiator;
-import protocol.v2.ProtobufServiceRegistry;
-import protocol.v2.ProtocolV2Support;
-import protocol.v2.generated.RpcRequestEnvelope;
-import protocol.v2.generated.RpcResponseEnvelope;
-import registry.LocalRegistry;
-import ratelimit.RateLimitExceededException;
 import server.tcp.TcpBufferHandlerWrapper;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
-import java.util.List;
-import java.util.NoSuchElementException;
-import java.util.Set;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * TCP 服务端连接处理器。每条连接仅协商一次，后续可复用处理多个并发请求。
+ * TCP 服务端连接处理器。
+ *
+ * <p>统一承载 16B Header-First 排空/能力快拒、在途请求计数、连接级写队列背压与策略化请求分发；
+ * 当 {@code serverWorkerThreads == 0} 时在 EventLoop 直跑保持微秒级延迟，
+ * 当 {@code serverWorkerThreads > 0} 时将业务调用投递到有界工作线程池隔离阻塞 IO。</p>
  */
 public class TcpServerHandler implements Handler<NetSocket> {
 
     private final InFlightRequestTracker requestTracker = new InFlightRequestTracker();
     private final Set<NetSocket> connections = ConcurrentHashMap.newKeySet();
-    private final java.util.concurrent.atomic.AtomicLong rejectedDuringDrain =
-            new java.util.concurrent.atomic.AtomicLong();
+    private final AtomicLong rejectedDuringDrain = new AtomicLong();
+    private final ExecutorService businessExecutor;
+
+    public TcpServerHandler() {
+        this(createWorkerExecutor(RpcApplication.getRpcConfig()));
+    }
+
+    TcpServerHandler(ExecutorService businessExecutor) {
+        this.businessExecutor = businessExecutor;
+    }
+
+    private static ExecutorService createWorkerExecutor(RpcConfig config) {
+        if (config == null || config.getServerWorkerThreads() <= 0) {
+            return null;
+        }
+        int threads = config.getServerWorkerThreads();
+        int queueCapacity = Math.max(1, config.getServerWorkerQueueCapacity());
+        AtomicInteger threadIndex = new AtomicInteger(1);
+        ThreadFactory factory = runnable -> {
+            Thread thread = new Thread(runnable, "rpc-server-worker-" + threadIndex.getAndIncrement());
+            thread.setDaemon(true);
+            return thread;
+        };
+        return new ThreadPoolExecutor(
+                threads,
+                threads,
+                0L,
+                TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(queueCapacity),
+                factory,
+                new ThreadPoolExecutor.AbortPolicy());
+    }
 
     @Override
     public void handle(NetSocket netSocket) {
         RpcConfig config = RpcApplication.getRpcConfig();
         final ConnectionState state;
         try {
-            state = new ConnectionState(new WriteQueueWaterMarkController(
-                    netSocket,
-                    config.isIoBackpressureEnabled(),
-                    config.getServerWriteQueueHighWaterMarkBytes(),
-                    true));
+            state = new ConnectionState(
+                    Vertx.currentContext(),
+                    new WriteQueueWaterMarkController(
+                            netSocket,
+                            config.isIoBackpressureEnabled(),
+                            config.getServerWriteQueueHighWaterMarkBytes(),
+                            true));
         } catch (RuntimeException exception) {
             System.err.println("RPC 服务端写队列水位配置非法: " + exception.getMessage());
             netSocket.close();
@@ -105,43 +134,24 @@ public class TcpServerHandler implements Handler<NetSocket> {
                 handleNegotiation(socket, state, protocolMessage);
                 return;
             }
-            if (header.getSerializer() == ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID) {
-                if (type != ProtocolMessageTypeEnum.REQUEST) {
-                    throw new IllegalArgumentException("服务端收到非法 Protobuf 消息类型: " + type);
-                }
-                if (!requestTracker.tryAcquire()) {
-                    rejectedDuringDrain.incrementAndGet();
-                    // 排空期间仅凭 16B Header 直接零反序列化回复 SERVER_DRAINING
-                    sendV2Draining(socket, state, header);
-                    return;
-                }
-                try {
-                    ProtocolMessage<?> protocolMessage = ProtocolMessageDecoder.decodeBody(header, buffer);
-                    if (!(protocolMessage.getBody() instanceof RpcRequestEnvelope)) {
-                        throw new IllegalArgumentException("服务端收到非法 Protobuf 消息体");
-                    }
-                    handleV2Request(
-                            socket, state, castV2Request(protocolMessage), requestTracker::release);
-                } catch (Exception exception) {
-                    requestTracker.release();
-                    throw exception;
-                }
-                return;
-            }
             if (type != ProtocolMessageTypeEnum.REQUEST) {
                 throw new IllegalArgumentException("服务端收到非法消息类型: " + type);
             }
+
+            ServerRequestDispatcher dispatcher =
+                    ServerRequestDispatcherRegistry.resolve(header.getSerializer());
             if (!requestTracker.tryAcquire()) {
                 rejectedDuringDrain.incrementAndGet();
                 // 排空期间仅凭 16B Header 直接零反序列化回复 SERVER_DRAINING
-                sendV1Draining(socket, state, header);
+                write(socket, state, dispatcher.buildDrainingResponse(state, header));
                 return;
             }
-            if (!ensureConnectionCapability(state, header)) {
+            if (!dispatcher.validateConnectionCapability(state, header)) {
                 // 能力不匹配时仅凭 16B Header 直接零反序列化回复 BAD_REQUEST
                 try {
-                    sendError(socket, state, header,
-                            "请求使用的协议版本或序列化方式与连接协商结果不一致",
+                    write(socket, state,
+                            dispatcher.buildCapabilityMismatchResponse(state, header),
+                            false,
                             requestTracker::release);
                 } catch (Exception exception) {
                     requestTracker.release();
@@ -149,13 +159,10 @@ public class TcpServerHandler implements Handler<NetSocket> {
                 }
                 return;
             }
+
             try {
                 ProtocolMessage<?> protocolMessage = ProtocolMessageDecoder.decodeBody(header, buffer);
-                if (!(protocolMessage.getBody() instanceof RpcRequest)) {
-                    throw new IllegalArgumentException("服务端收到非法消息体");
-                }
-                handleRequest(
-                        socket, state, castRequest(protocolMessage), requestTracker::release);
+                executeRequest(socket, state, dispatcher, protocolMessage);
             } catch (Exception exception) {
                 requestTracker.release();
                 throw exception;
@@ -166,133 +173,52 @@ public class TcpServerHandler implements Handler<NetSocket> {
         }
     }
 
-    @SuppressWarnings("unchecked")
-    private ProtocolMessage<RpcRequest> castRequest(ProtocolMessage<?> message) {
-        return (ProtocolMessage<RpcRequest>) message;
-    }
-
-    @SuppressWarnings("unchecked")
-    private ProtocolMessage<RpcRequestEnvelope> castV2Request(ProtocolMessage<?> message) {
-        return (ProtocolMessage<RpcRequestEnvelope>) message;
-    }
-
-    private void handleV2Request(NetSocket socket,
-                                 ConnectionState state,
-                                 ProtocolMessage<RpcRequestEnvelope> message,
-                                 Runnable requestCompleted) throws Exception {
-        RpcResponseEnvelope.Builder response = RpcResponseEnvelope.newBuilder();
-        ProtocolMessageStatusEnum headerStatus = ProtocolMessageStatusEnum.OK;
+    private void executeRequest(NetSocket socket,
+                                ConnectionState state,
+                                ServerRequestDispatcher dispatcher,
+                                ProtocolMessage<?> requestMessage) throws Exception {
+        if (businessExecutor == null) {
+            ProtocolMessage<?> responseMessage = dispatcher.handleBusinessRequest(state, requestMessage);
+            write(socket, state, responseMessage, false, requestTracker::release);
+            return;
+        }
         try {
-            if (!ProtocolV2Support.SCHEMA_VERSION_V1.equals(
-                    message.getBody().getSchemaVersion())) {
-                throw new IllegalArgumentException("不支持的 V2 Schema 版本: "
-                        + message.getBody().getSchemaVersion());
+            businessExecutor.execute(() -> {
+                try {
+                    ProtocolMessage<?> responseMessage =
+                            dispatcher.handleBusinessRequest(state, requestMessage);
+                    writeOnEventLoop(socket, state, responseMessage, requestTracker::release);
+                } catch (Exception exception) {
+                    requestTracker.release();
+                    System.err.println("RPC 工作线程处理请求失败: " + exception.getMessage());
+                    socket.close();
+                }
+            });
+        } catch (RejectedExecutionException rejected) {
+            ProtocolMessage<?> overload = dispatcher.buildOverloadResponse(
+                    state, requestMessage.getHeader(), "服务端业务线程池已满，请稍后重试");
+            write(socket, state, overload, false, requestTracker::release);
+        }
+    }
+
+    private void writeOnEventLoop(NetSocket socket,
+                                  ConnectionState state,
+                                  ProtocolMessage<?> responseMessage,
+                                  Runnable writeCompleted) {
+        Runnable task = () -> {
+            try {
+                write(socket, state, responseMessage, false, writeCompleted);
+            } catch (Exception exception) {
+                writeCompleted.run();
+                System.err.println("RPC 响应编码失败: " + exception.getMessage());
+                socket.close();
             }
-            RpcRequestEnvelope request = message.getBody();
-            ProviderFilterContext filterContext = new ProviderFilterContext(
-                    request.getService(),
-                    request.getMethod(),
-                    message.getHeader().getRequestId(),
-                    parseDeadline(request));
-            Message result = (Message) ProviderFilterPipeline.invoke(
-                    filterContext,
-                    ignored -> ProtobufServiceRegistry.invoke(request));
-            response.setStatus(RpcResponseEnvelope.Status.OK)
-                    .setMessage("ok")
-                    .setSchemaVersion(ProtocolV2Support.SCHEMA_VERSION_V1)
-                    .setResponseType(result.getDescriptorForType().getFullName())
-                    .setPayload(result.toByteString());
-        } catch (RateLimitExceededException e) {
-            response.setStatus(RpcResponseEnvelope.Status.RATE_LIMITED)
-                    .setSchemaVersion(ProtocolV2Support.SCHEMA_VERSION_V1)
-                    .setMessage(safeMessage(e));
-            headerStatus = ProtocolMessageStatusEnum.RATE_LIMITED;
-        } catch (RpcDeadlineExceededException e) {
-            response.setStatus(RpcResponseEnvelope.Status.DEADLINE_EXCEEDED)
-                    .setSchemaVersion(ProtocolV2Support.SCHEMA_VERSION_V1)
-                    .setMessage(safeMessage(e));
-            headerStatus = ProtocolMessageStatusEnum.DEADLINE_EXCEEDED;
-        } catch (NoSuchElementException e) {
-            response.setStatus(RpcResponseEnvelope.Status.NOT_FOUND)
-                    .setSchemaVersion(ProtocolV2Support.SCHEMA_VERSION_V1)
-                    .setMessage(safeMessage(e));
-            headerStatus = ProtocolMessageStatusEnum.BAD_REQUEST;
-        } catch (IllegalArgumentException e) {
-            response.setStatus(RpcResponseEnvelope.Status.BAD_REQUEST)
-                    .setSchemaVersion(ProtocolV2Support.SCHEMA_VERSION_V1)
-                    .setMessage(safeMessage(e));
-            headerStatus = ProtocolMessageStatusEnum.BAD_REQUEST;
-        } catch (Exception e) {
-            response.setStatus(RpcResponseEnvelope.Status.INTERNAL_ERROR)
-                    .setSchemaVersion(ProtocolV2Support.SCHEMA_VERSION_V1)
-                    .setMessage(safeMessage(e));
-            headerStatus = ProtocolMessageStatusEnum.BAD_RESPONSE;
+        };
+        if (state.vertxContext != null) {
+            state.vertxContext.runOnContext(ignored -> task.run());
+        } else {
+            task.run();
         }
-
-        ProtocolMessage<RpcResponseEnvelope> responseMessage = new ProtocolMessage<>();
-        responseMessage.setHeader(newHeader(
-                ProtocolConstant.PROTOCOL_VERSION,
-                ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID,
-                ProtocolMessageTypeEnum.RESPONSE,
-                headerStatus,
-                message.getHeader().getRequestId()));
-        responseMessage.setBody(response.build());
-        write(socket, state, responseMessage, false, requestCompleted);
-    }
-
-    private String safeMessage(Exception exception) {
-        String message = exception.getMessage();
-        return message == null || message.trim().isEmpty()
-                ? exception.getClass().getSimpleName()
-                : message;
-    }
-
-    private long parseDeadline(RpcRequestEnvelope request) {
-        String value = request.getAttachmentsMap().get("rpc-deadline-epoch-ms");
-        if (value == null || value.trim().isEmpty()) {
-            return 0L;
-        }
-        try {
-            return Long.parseLong(value);
-        } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("V2 Deadline 格式非法", exception);
-        }
-    }
-
-    private void sendV2Draining(NetSocket socket,
-                                ConnectionState state,
-                                ProtocolMessage.Header requestHeader) throws Exception {
-        RpcResponseEnvelope response = RpcResponseEnvelope.newBuilder()
-                .setStatus(RpcResponseEnvelope.Status.SERVER_DRAINING)
-                .setSchemaVersion(ProtocolV2Support.SCHEMA_VERSION_V1)
-                .setMessage("服务实例正在优雅下线，请切换其他实例")
-                .build();
-        ProtocolMessage<RpcResponseEnvelope> responseMessage = new ProtocolMessage<>();
-        responseMessage.setHeader(newHeader(
-                ProtocolConstant.PROTOCOL_VERSION,
-                ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID,
-                ProtocolMessageTypeEnum.RESPONSE,
-                ProtocolMessageStatusEnum.SERVER_DRAINING,
-                requestHeader.getRequestId()));
-        responseMessage.setBody(response);
-        write(socket, state, responseMessage);
-    }
-
-    private void sendV1Draining(NetSocket socket,
-                                ConnectionState state,
-                                ProtocolMessage.Header requestHeader) throws Exception {
-        RpcResponse response = RpcResponse.builder()
-                .message("服务实例正在优雅下线，请切换其他实例")
-                .build();
-        ProtocolMessage<RpcResponse> responseMessage = new ProtocolMessage<>();
-        responseMessage.setHeader(newHeader(
-                state.negotiated ? state.protocolVersion : requestHeader.getVersion(),
-                state.negotiated ? state.serializer : requestHeader.getSerializer(),
-                ProtocolMessageTypeEnum.RESPONSE,
-                ProtocolMessageStatusEnum.SERVER_DRAINING,
-                requestHeader.getRequestId()));
-        responseMessage.setBody(response);
-        write(socket, state, responseMessage);
     }
 
     private void handleNegotiation(NetSocket socket,
@@ -312,9 +238,7 @@ public class TcpServerHandler implements Handler<NetSocket> {
         Byte selectedSerializer = ProtocolNegotiator.selectFirstCommonByte(
                 request.getSerializers(), serverSerializers);
         boolean accepted = selectedVersion != null && selectedSerializer != null;
-        String resultMessage = accepted
-                ? "ok"
-                : "没有共同的协议版本或序列化方式";
+        String resultMessage = accepted ? "ok" : "没有共同的协议版本或序列化方式";
 
         if (accepted) {
             state.negotiated = true;
@@ -327,138 +251,15 @@ public class TcpServerHandler implements Handler<NetSocket> {
                 accepted ? selectedVersion : ProtocolConstant.PROTOCOL_VERSION,
                 accepted ? selectedSerializer : (byte) 0,
                 resultMessage);
-        ProtocolMessage<ProtocolNegotiationResponse> responseMessage = new ProtocolMessage<>();
-        responseMessage.setHeader(newHeader(
-                response.getProtocolVersion(),
-                response.getSerializer(),
-                ProtocolMessageTypeEnum.NEGOTIATE_ACK,
-                accepted ? ProtocolMessageStatusEnum.OK : ProtocolMessageStatusEnum.BAD_REQUEST,
-                message.getHeader().getRequestId()));
-        responseMessage.setBody(response);
+        ProtocolMessage<ProtocolNegotiationResponse> responseMessage = new ProtocolMessage<>(
+                ServerRequestDispatcherRegistry.newHeader(
+                        response.getProtocolVersion(),
+                        response.getSerializer(),
+                        ProtocolMessageTypeEnum.NEGOTIATE_ACK,
+                        accepted ? ProtocolMessageStatusEnum.OK : ProtocolMessageStatusEnum.BAD_REQUEST,
+                        message.getHeader().getRequestId()),
+                response);
         write(socket, state, responseMessage, !accepted);
-    }
-
-    private void handleRequest(NetSocket socket,
-                               ConnectionState state,
-                               ProtocolMessage<RpcRequest> message,
-                               Runnable requestCompleted) throws Exception {
-        ProtocolMessage.Header requestHeader = message.getHeader();
-
-        RpcResponse response;
-        ProtocolMessageStatusEnum status;
-        try {
-            RpcRequest rpcRequest = message.getBody();
-            ProviderFilterContext filterContext = new ProviderFilterContext(
-                    rpcRequest.getServiceName(),
-                    rpcRequest.getMethodName(),
-                    requestHeader.getRequestId(),
-                    rpcRequest.getDeadlineEpochMillis());
-            MethodInvocationResult invocationResult = (MethodInvocationResult)
-                    ProviderFilterPipeline.invoke(
-                            filterContext,
-                            ignored -> invokeJavaMethod(rpcRequest));
-            response = RpcResponse.builder()
-                    .data(invocationResult.result)
-                    .dataType(invocationResult.returnType)
-                    .message("ok")
-                    .build();
-            status = ProtocolMessageStatusEnum.OK;
-        } catch (RateLimitExceededException e) {
-            response = RpcResponse.builder().message(safeMessage(e)).build();
-            status = ProtocolMessageStatusEnum.RATE_LIMITED;
-        } catch (RpcDeadlineExceededException e) {
-            response = RpcResponse.builder().message(safeMessage(e)).build();
-            status = ProtocolMessageStatusEnum.DEADLINE_EXCEEDED;
-        } catch (IllegalArgumentException e) {
-            response = RpcResponse.builder().message(safeMessage(e)).build();
-            status = ProtocolMessageStatusEnum.BAD_REQUEST;
-        } catch (Exception e) {
-            Throwable cause = e instanceof InvocationTargetException
-                    && ((InvocationTargetException) e).getTargetException() != null
-                    ? ((InvocationTargetException) e).getTargetException()
-                    : e;
-            response = RpcResponse.builder()
-                    .message(cause.getMessage())
-                    .build();
-            status = ProtocolMessageStatusEnum.BAD_RESPONSE;
-        }
-
-        ProtocolMessage<RpcResponse> responseMessage = new ProtocolMessage<>();
-        responseMessage.setHeader(newHeader(
-                state.protocolVersion,
-                state.serializer,
-                ProtocolMessageTypeEnum.RESPONSE,
-                status,
-                requestHeader.getRequestId()));
-        responseMessage.setBody(response);
-        write(socket, state, responseMessage, false, requestCompleted);
-    }
-
-    private MethodInvocationResult invokeJavaMethod(RpcRequest rpcRequest) throws Exception {
-        Class<?> implClass = LocalRegistry.get(rpcRequest.getServiceName());
-        if (implClass == null) {
-            throw new IllegalStateException("未找到本地服务: " + rpcRequest.getServiceName());
-        }
-        Method method = implClass.getMethod(
-                rpcRequest.getMethodName(), rpcRequest.getParameterTypes());
-        Object result = method.invoke(implClass.newInstance(), rpcRequest.getArgs());
-        return new MethodInvocationResult(result, method.getReturnType());
-    }
-
-    private boolean ensureConnectionCapability(ConnectionState state, ProtocolMessage.Header requestHeader) {
-        RpcConfig config = RpcApplication.getRpcConfig();
-        List<Byte> serverVersions = ProtocolNegotiator.getSupportedProtocolVersions(config);
-        List<Byte> serverSerializers = ProtocolNegotiator.toSerializerIds(
-                ProtocolNegotiator.getSupportedSerializers(config));
-
-        if (!state.negotiated) {
-            // 兼容滚动升级期间未实现握手的旧客户端。
-            if (!serverVersions.contains(requestHeader.getVersion())
-                    || !serverSerializers.contains(requestHeader.getSerializer())) {
-                return false;
-            }
-            state.protocolVersion = requestHeader.getVersion();
-            state.serializer = requestHeader.getSerializer();
-            return true;
-        }
-        return serverVersions.contains(state.protocolVersion)
-                && serverSerializers.contains(state.serializer)
-                && state.protocolVersion == requestHeader.getVersion()
-                && state.serializer == requestHeader.getSerializer();
-    }
-
-    private void sendError(NetSocket socket,
-                           ConnectionState state,
-                           ProtocolMessage.Header requestHeader,
-                           String errorMessage,
-                           Runnable requestCompleted) throws Exception {
-        RpcResponse response = RpcResponse.builder()
-                .message(errorMessage)
-                .build();
-        ProtocolMessage<RpcResponse> responseMessage = new ProtocolMessage<>();
-        responseMessage.setHeader(newHeader(
-                state.negotiated ? state.protocolVersion : requestHeader.getVersion(),
-                state.negotiated ? state.serializer : requestHeader.getSerializer(),
-                ProtocolMessageTypeEnum.RESPONSE,
-                ProtocolMessageStatusEnum.BAD_REQUEST,
-                requestHeader.getRequestId()));
-        responseMessage.setBody(response);
-        write(socket, state, responseMessage, false, requestCompleted);
-    }
-
-    private ProtocolMessage.Header newHeader(byte version,
-                                             byte serializer,
-                                             ProtocolMessageTypeEnum type,
-                                             ProtocolMessageStatusEnum status,
-                                             long requestId) {
-        ProtocolMessage.Header header = new ProtocolMessage.Header();
-        header.setMagic(ProtocolConstant.PROTOCOL_MAGIC);
-        header.setVersion(version);
-        header.setSerializer(serializer);
-        header.setType((byte) type.getKey());
-        header.setStatus((byte) status.getValue());
-        header.setRequestId(requestId);
-        return header;
     }
 
     private void write(NetSocket socket,
@@ -523,8 +324,9 @@ public class TcpServerHandler implements Handler<NetSocket> {
         return rejectedDuringDrain.get();
     }
 
-    /** 第四阶段：关闭仍然复用中的长连接。 */
+    /** 第四阶段：关闭仍然复用中的长连接并停止可选业务线程池。 */
     public CompletableFuture<Void> closeConnections() {
+        shutdownWorkerPool();
         List<NetSocket> snapshot = new ArrayList<>(connections);
         if (snapshot.isEmpty()) {
             return CompletableFuture.completedFuture(null);
@@ -550,28 +352,27 @@ public class TcpServerHandler implements Handler<NetSocket> {
         return result;
     }
 
-    private static final class ConnectionState {
-        private final WriteQueueWaterMarkController writeQueueWaterMark;
-        private boolean negotiated;
-        private byte protocolVersion;
-        private byte serializer;
+    void shutdownWorkerPool() {
+        if (businessExecutor != null && !businessExecutor.isShutdown()) {
+            businessExecutor.shutdown();
+        }
+    }
 
-        private ConnectionState(WriteQueueWaterMarkController writeQueueWaterMark) {
+    static final class ConnectionState {
+        final Context vertxContext;
+        final WriteQueueWaterMarkController writeQueueWaterMark;
+        boolean negotiated;
+        byte protocolVersion;
+        byte serializer;
+
+        private ConnectionState(Context vertxContext,
+                                WriteQueueWaterMarkController writeQueueWaterMark) {
+            this.vertxContext = vertxContext;
             this.writeQueueWaterMark = writeQueueWaterMark;
         }
 
         private void close() {
             writeQueueWaterMark.close();
-        }
-    }
-
-    private static final class MethodInvocationResult {
-        private final Object result;
-        private final Class<?> returnType;
-
-        private MethodInvocationResult(Object result, Class<?> returnType) {
-            this.result = result;
-            this.returnType = returnType;
         }
     }
 }

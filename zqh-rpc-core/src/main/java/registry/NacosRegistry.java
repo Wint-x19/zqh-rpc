@@ -10,7 +10,7 @@ import config.RegistryConfig;
 import lombok.extern.slf4j.Slf4j;
 import model.ServiceMetaInfo;
 import protocol.ProtocolNegotiator;
-import protocol.v2.ProtocolV2Support;
+import protocol.protobuf.ProtobufProtocolSupport;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -87,13 +87,13 @@ public class NacosRegistry implements Registry {
         metadata.put("supportedProtocolVersions",
                 ProtocolNegotiator.joinProtocolVersions(serviceMetaInfo.getSupportedProtocolVersions()));
         metadata.put("supportedWireProtocols",
-                ProtocolV2Support.join(serviceMetaInfo.getSupportedWireProtocols()));
+                ProtobufProtocolSupport.join(serviceMetaInfo.getSupportedWireProtocols()));
         metadata.put("supportedSchemas",
-                ProtocolV2Support.join(serviceMetaInfo.getSupportedSchemas()));
+                ProtobufProtocolSupport.join(serviceMetaInfo.getSupportedSchemas()));
         metadata.put("supportedSchemaVersions",
-                ProtocolV2Support.join(serviceMetaInfo.getSupportedSchemaVersions()));
+                ProtobufProtocolSupport.join(serviceMetaInfo.getSupportedSchemaVersions()));
         metadata.put("supportedPayloadCodecs",
-                ProtocolV2Support.join(serviceMetaInfo.getSupportedPayloadCodecs()));
+                ProtobufProtocolSupport.join(serviceMetaInfo.getSupportedPayloadCodecs()));
         // 默认心跳参数（5s 心跳、15s 超时、30s 删除）
         metadata.put("preserved.heart.beat.interval", "5000");
         metadata.put("preserved.heart.beat.timeout", "15000");
@@ -148,13 +148,13 @@ public class NacosRegistry implements Registry {
                             metadata.get("supportedSerializers")));
                     meta.setSupportedProtocolVersions(ProtocolNegotiator.parseProtocolVersions(
                             metadata.get("supportedProtocolVersions")));
-                    meta.setSupportedWireProtocols(ProtocolV2Support.parse(
+                    meta.setSupportedWireProtocols(ProtobufProtocolSupport.parse(
                             metadata.get("supportedWireProtocols")));
-                    meta.setSupportedSchemas(ProtocolV2Support.parse(
+                    meta.setSupportedSchemas(ProtobufProtocolSupport.parse(
                             metadata.get("supportedSchemas")));
-                    meta.setSupportedSchemaVersions(ProtocolV2Support.parse(
+                    meta.setSupportedSchemaVersions(ProtobufProtocolSupport.parse(
                             metadata.get("supportedSchemaVersions")));
-                    meta.setSupportedPayloadCodecs(ProtocolV2Support.parse(
+                    meta.setSupportedPayloadCodecs(ProtobufProtocolSupport.parse(
                             metadata.get("supportedPayloadCodecs")));
                 }
                 list.add(meta);

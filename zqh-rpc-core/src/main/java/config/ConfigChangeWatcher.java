@@ -4,8 +4,8 @@ import constant.RpcConstant;
 import lombok.extern.slf4j.Slf4j;
 import model.ServiceMetaInfo;
 import protocol.ProtocolNegotiator;
-import protocol.v2.ProtobufServiceRegistry;
-import protocol.v2.ProtocolV2Support;
+import protocol.protobuf.ProtobufProtocolSupport;
+import protocol.protobuf.ProtobufServiceRegistry;
 import registry.LocalRegistry;
 import registry.Registry;
 import registry.RegistryFactory;
@@ -100,8 +100,7 @@ public class ConfigChangeWatcher {
                         if (hostChanged || portChanged || registryAddrChanged
                                 || capabilityChanged || serializerPreferenceChanged
                                 || ioBackpressureChanged) {
-                            server.tcp.VertxTcpClient.clearConnections();
-                            server.tcp.VertxProtobufClient.clearConnections();
+                            server.tcp.VertxTcpTransport.clearConnections();
                         }
 
                         if (resilienceChanged) {
@@ -234,14 +233,14 @@ public class ConfigChangeWatcher {
                 newMeta.setServiceName(serviceName);
                 newMeta.setServiceHost(newCfg.getServerHost());
                 newMeta.setServicePort(newCfg.getServerPort());
-                ProtocolV2Support.applyProviderCapabilities(newMeta);
+                ProtobufProtocolSupport.applyProviderCapabilities(newMeta);
                 if (currentRegistry != null) {
                     currentRegistry.register(newMeta);
                     lifecycle.ProviderShutdownManager.getInstance()
                             .trackRegisteredService(newMeta);
                 }
             } catch (Exception e) {
-                log.error("V2 服务 {} 重新注册失败", serviceName, e);
+                log.error("Protobuf 服务 {} 重新注册失败", serviceName, e);
             }
         }
     }

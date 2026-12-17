@@ -1,22 +1,14 @@
 package protocol;
 
-
-import com.google.protobuf.MessageLite;
 import io.vertx.core.buffer.Buffer;
-import protocol.v2.ProtocolV2Support;
-import serializer.Serializer;
-import serializer.SerializerFactory;
+import protocol.protobuf.ProtobufProtocolSupport;
 
 import java.io.IOException;
 
 public class ProtocolMessageEncoder {
 
     /**
-     * 编码
-     *
-     * @param protocolMessage
-     * @return
-     * @throws IOException
+     * 编码完整协议帧（16 字节对齐 Header + Body）。
      */
     public static Buffer encode(ProtocolMessage<?> protocolMessage) throws IOException {
         if (protocolMessage == null || protocolMessage.getHeader() == null) {
@@ -33,7 +25,7 @@ public class ProtocolMessageEncoder {
         if (messageType == null) {
             throw new IllegalArgumentException("未知的消息类型: " + header.getType());
         }
-        if (header.getSerializer() == ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID
+        if (header.getSerializer() == ProtobufProtocolSupport.CODEC_PROTOBUF_BINARY_ID
                 && messageType != ProtocolMessageTypeEnum.REQUEST
                 && messageType != ProtocolMessageTypeEnum.RESPONSE) {
             throw new IllegalArgumentException("Protobuf 协议仅支持 REQUEST/RESPONSE 消息类型: " + messageType);
@@ -56,22 +48,8 @@ public class ProtocolMessageEncoder {
                         : new byte[0];
                 break;
             default:
-                if (header.getSerializer() == ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID) {
-                    if (!(protocolMessage.getBody() instanceof MessageLite)) {
-                        throw new IllegalArgumentException("Protobuf 消息体必须是 MessageLite");
-                    }
-                    bodyBytes = ((MessageLite) protocolMessage.getBody()).toByteArray();
-                } else {
-                    ProtocolMessageSerializerEnum serializerEnum =
-                            ProtocolMessageSerializerEnum.getEnumByKey(header.getSerializer());
-                    if (serializerEnum == null) {
-                        throw new RuntimeException("序列化协议不存在");
-                    }
-                    Serializer serializer = SerializerFactory.getInstance(serializerEnum.getValue());
-                    bodyBytes = protocolMessage.getBody() == null
-                            ? new byte[0]
-                            : serializer.serialize(protocolMessage.getBody());
-                }
+                PayloadBodyCodec codec = PayloadBodyCodecRegistry.resolve(header.getSerializer());
+                bodyBytes = codec.encode(header, messageType, protocolMessage.getBody());
                 break;
         }
         if (bodyBytes.length > ProtocolConstant.MAX_BODY_LENGTH) {

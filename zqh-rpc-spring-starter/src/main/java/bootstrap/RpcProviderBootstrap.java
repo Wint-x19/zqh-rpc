@@ -46,8 +46,8 @@ public class RpcProviderBootstrap implements BeanPostProcessor, DisposableBean {
             String serviceName = interfaceClass.getName();
             String serviceVersion = rpcService.serviceVersion();
             // 2、注册服务
-            // 注册本地
-            LocalRegistry.register(serviceName, beanClass);
+            // 注册本地（直接注册 Spring 容器管理的 Bean 单例，保留依赖注入）
+            LocalRegistry.register(serviceName, bean);
             // 注册服务到注册中心
             final RpcConfig rpcConfig = RpcApplication.getRpcConfig();
             RegistryConfig registryConfig = rpcConfig.getRegistryConfig();

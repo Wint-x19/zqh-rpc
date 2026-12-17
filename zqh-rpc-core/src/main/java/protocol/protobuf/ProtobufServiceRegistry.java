@@ -1,10 +1,10 @@
-package protocol.v2;
+package protocol.protobuf;
 
 import com.google.protobuf.Descriptors;
 import com.google.protobuf.InvalidProtocolBufferException;
 import com.google.protobuf.Message;
 import com.google.protobuf.Parser;
-import protocol.v2.generated.RpcRequestEnvelope;
+import protocol.protobuf.generated.RpcRequestEnvelope;
 
 import java.util.HashSet;
 import java.util.Map;
@@ -13,7 +13,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * V2 本地方法表。网络请求只传 service/method/type/payload，不传 Class。
+ * Protobuf 跨语言本地方法表。网络请求只传 service/method/type/payload，不传 Java Class。
  */
 public final class ProtobufServiceRegistry {
 
@@ -43,7 +43,7 @@ public final class ProtobufServiceRegistry {
                 handler);
         MethodBinding<?, ?> previous = METHODS.putIfAbsent(key, binding);
         if (previous != null) {
-            throw new IllegalStateException("V2 服务方法已注册: " + key);
+            throw new IllegalStateException("Protobuf 服务方法已注册: " + key);
         }
     }
 
@@ -76,7 +76,7 @@ public final class ProtobufServiceRegistry {
         String key = key(request.getService(), request.getMethod());
         MethodBinding<?, ?> binding = METHODS.get(key);
         if (binding == null) {
-            throw new NoSuchElementException("未找到 V2 服务方法: " + key);
+            throw new NoSuchElementException("未找到 Protobuf 服务方法: " + key);
         }
         if (!binding.requestType.equals(request.getRequestType())) {
             throw new IllegalArgumentException("请求类型不匹配, expected="
@@ -140,14 +140,14 @@ public final class ProtobufServiceRegistry {
             try {
                 request = parser.parseFrom(payload);
             } catch (InvalidProtocolBufferException e) {
-                throw new IllegalArgumentException("V2 Protobuf payload 解析失败", e);
+                throw new IllegalArgumentException("Protobuf payload 解析失败", e);
             }
             Resp response = handler.handle(request);
             if (response == null) {
-                throw new IllegalStateException("V2 服务处理器不能返回 null");
+                throw new IllegalStateException("Protobuf 服务处理器不能返回 null");
             }
             if (!responseType.equals(response.getDescriptorForType().getFullName())) {
-                throw new IllegalStateException("V2 处理器返回类型不匹配, expected="
+                throw new IllegalStateException("Protobuf 处理器返回类型不匹配, expected="
                         + responseType + ", actual="
                         + response.getDescriptorForType().getFullName());
             }

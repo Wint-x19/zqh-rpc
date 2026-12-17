@@ -1,12 +1,12 @@
 syntax = "proto3";
 
-package wheel.rpc.v2;
+package wheel.rpc;
 
-option java_package = "protocol.v2.generated";
+option java_package = "protocol.protobuf.generated";
 option java_multiple_files = true;
-option java_outer_classname = "WheelRpcV2Protocol";
+option java_outer_classname = "WheelRpcProtocol";
 
-// V2 请求信封只包含语言无关的路由信息和业务消息字节。
+// Protobuf 跨语言请求信封，只包含语言无关的路由信息和业务消息字节。
 message RpcRequestEnvelope {
   string service = 1;
   string method = 2;

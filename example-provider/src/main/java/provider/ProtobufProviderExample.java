@@ -8,11 +8,11 @@ import config.ConfigChangeWatcher;
 import config.RpcApplication;
 import config.RpcConfig;
 import lifecycle.ProviderShutdownManager;
-import protocol.v2.ProtobufServiceRegistry;
+import protocol.protobuf.ProtobufServiceRegistry;
 import server.VertxTcpServer;
 
 /**
- * 不依赖注册中心的 V2 演示服务，便于直接使用 Python 客户端验证跨语言调用。
+ * 不依赖注册中心的 Protobuf 演示服务，便于直接使用 Python 客户端验证跨语言调用。
  */
 public class ProtobufProviderExample {
 

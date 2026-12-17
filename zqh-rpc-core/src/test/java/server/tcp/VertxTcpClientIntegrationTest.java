@@ -20,7 +20,8 @@ import protocol.ProtocolMessageEncoder;
 import protocol.ProtocolMessageStatusEnum;
 import protocol.ProtocolMessageTypeEnum;
 import protocol.ProtocolNegotiationResponse;
-import proxy.NegotiationFailoverInvoker;
+import filter.consumer.ConsumerFilterContext;
+import filter.consumer.ConsumerFilterPipeline;
 import ratelimit.RateLimitExceededException;
 import ratelimit.RateLimiterManager;
 import registry.LocalRegistry;
@@ -133,17 +134,22 @@ public class VertxTcpClientIntegrationTest {
         staleProvider.setSupportedProtocolVersions(
                 Collections.singletonList(ProtocolConstant.PROTOCOL_VERSION));
 
-        RpcResponse failoverResponse = NegotiationFailoverInvoker.invoke(
+        RpcConfig activeConfig = RpcApplication.getRpcConfig();
+        activeConfig.setClientRateLimitEnabled(false);
+        ConsumerFilterContext failoverContext = new ConsumerFilterContext(
                 request("failover"),
+                activeConfig,
                 Arrays.asList(staleProvider, provider),
                 (params, candidates) -> candidates.get(0),
                 new NoRetryStrategy());
+        RpcResponse failoverResponse = ConsumerFilterPipeline.invoke(
+                failoverContext,
+                invocation -> VertxTcpClient.doRequest(
+                        invocation.getRequest(), invocation.getSelectedInstance()));
 
         Assert.assertEquals("failover", failoverResponse.getData());
         Assert.assertEquals(1, rejectedNegotiations.get());
 
-        RpcConfig activeConfig = RpcApplication.getRpcConfig();
-        activeConfig.setClientRateLimitEnabled(false);
         activeConfig.setServerRateLimitCapacity(1L);
         activeConfig.setServerRateLimitTokensPerSecond(0.0001D);
         RateLimiterManager.clear();

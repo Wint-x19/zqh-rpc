@@ -22,8 +22,8 @@ import protocol.ProtocolMessageSerializerEnum;
 import protocol.ProtocolMessageStatusEnum;
 import protocol.ProtocolMessageTypeEnum;
 import protocol.ProtocolNegotiationResponse;
-import protocol.v2.ProtocolV2Support;
-import protocol.v2.generated.RpcResponseEnvelope;
+import protocol.protobuf.ProtobufProtocolSupport;
+import protocol.protobuf.generated.RpcResponseEnvelope;
 
 import java.util.Collections;
 import java.util.concurrent.CompletableFuture;
@@ -187,7 +187,7 @@ public class ClientOrphanResponseDiscardTest {
                                 frame.appendByte(ProtocolConstant.PROTOCOL_MAGIC);
                                 frame.appendByte((byte) ((ProtocolConstant.PROTOCOL_VERSION << 4)
                                         | ProtocolMessageTypeEnum.RESPONSE.getKey()));
-                                frame.appendByte(ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID);
+                                frame.appendByte(ProtobufProtocolSupport.CODEC_PROTOBUF_BINARY_ID);
                                 frame.appendByte((byte) ProtocolMessageStatusEnum.OK.getValue());
                                 frame.appendInt(corruptedProtobuf.length);
                                 frame.appendLong(reqHeader.getRequestId());
@@ -200,14 +200,14 @@ public class ClientOrphanResponseDiscardTest {
                         RpcResponseEnvelope envelope = RpcResponseEnvelope.newBuilder()
                                 .setStatus(RpcResponseEnvelope.Status.OK)
                                 .setMessage("ok")
-                                .setSchemaVersion(ProtocolV2Support.SCHEMA_VERSION_V1)
+                                .setSchemaVersion(ProtobufProtocolSupport.SCHEMA_VERSION_1)
                                 .setResponseType(StringValue.getDescriptor().getFullName())
                                 .setPayload(payload.toByteString())
                                 .build();
                         ProtocolMessage.Header respHeader = new ProtocolMessage.Header();
                         respHeader.setMagic(ProtocolConstant.PROTOCOL_MAGIC);
                         respHeader.setVersion(ProtocolConstant.PROTOCOL_VERSION);
-                        respHeader.setSerializer(ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID);
+                        respHeader.setSerializer(ProtobufProtocolSupport.CODEC_PROTOBUF_BINARY_ID);
                         respHeader.setType((byte) ProtocolMessageTypeEnum.RESPONSE.getKey());
                         respHeader.setStatus((byte) ProtocolMessageStatusEnum.OK.getValue());
                         respHeader.setRequestId(reqHeader.getRequestId());
@@ -221,7 +221,7 @@ public class ClientOrphanResponseDiscardTest {
         ServiceMetaInfo meta = new ServiceMetaInfo();
         meta.setServiceHost("127.0.0.1");
         meta.setServicePort(port);
-        ProtocolV2Support.applyProviderCapabilities(meta);
+        ProtobufProtocolSupport.applyProviderCapabilities(meta);
 
         // 第 1 次 Protobuf 请求超时
         try {

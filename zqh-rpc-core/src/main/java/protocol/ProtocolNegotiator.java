@@ -2,7 +2,7 @@ package protocol;
 
 import config.RpcConfig;
 import model.ServiceMetaInfo;
-import protocol.v2.ProtocolV2Support;
+import protocol.protobuf.ProtobufProtocolSupport;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -23,7 +23,7 @@ public final class ProtocolNegotiator {
         List<String> serializers = getSupportedSerializers(config);
         metaInfo.setSupportedSerializers(serializers);
         metaInfo.setSupportedProtocolVersions(getSupportedProtocolVersions(config));
-        ProtocolV2Support.applyV1ProviderCapabilities(metaInfo, serializers);
+        ProtobufProtocolSupport.applyJavaProviderCapabilities(metaInfo, serializers);
     }
 
     public static List<String> getSupportedSerializers(RpcConfig config) {

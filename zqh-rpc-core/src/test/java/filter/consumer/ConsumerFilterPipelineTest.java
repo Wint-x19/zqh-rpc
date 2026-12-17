@@ -3,6 +3,7 @@ package filter.consumer;
 import backpressure.IoBackpressureException;
 import lifecycle.ServerDrainingException;
 import circuitbreaker.CircuitBreakerManager;
+import com.google.protobuf.StringValue;
 import config.RpcConfig;
 import loadbalance.LoadBalancer;
 import model.RpcRequest;
@@ -11,6 +12,8 @@ import model.ServiceMetaInfo;
 import org.junit.After;
 import org.junit.Assert;
 import org.junit.Test;
+import protocol.RpcCallMode;
+import protocol.protobuf.ProtobufProtocolSupport;
 import ratelimit.RateLimitExceededException;
 import ratelimit.RateLimiterManager;
 import retry.NoRetryStrategy;
@@ -181,6 +184,45 @@ public class ConsumerFilterPipelineTest {
                 });
 
         Assert.assertEquals("failover-ok", response.getData());
+    }
+
+    @Test
+    public void protobufCallModeShouldReuseUnifiedPipelineForCompatibilityAndFailover() throws Exception {
+        RpcConfig config = baseConfig();
+        config.setClientRateLimitEnabled(false);
+
+        ServiceMetaInfo javaOnly = provider("127.0.0.1", 8001);
+        ServiceMetaInfo drainingProtobuf = new ServiceMetaInfo();
+        drainingProtobuf.setServiceHost("127.0.0.1");
+        drainingProtobuf.setServicePort(8002);
+        ProtobufProtocolSupport.applyProviderCapabilities(drainingProtobuf);
+
+        ServiceMetaInfo healthyProtobuf = new ServiceMetaInfo();
+        healthyProtobuf.setServiceHost("127.0.0.1");
+        healthyProtobuf.setServicePort(8003);
+        ProtobufProtocolSupport.applyProviderCapabilities(healthyProtobuf);
+
+        ConsumerFilterContext context = new ConsumerFilterContext(
+                RpcCallMode.PROTOBUF,
+                "wheel.rpc.EchoService",
+                "Echo",
+                0L,
+                false,
+                config,
+                Arrays.asList(javaOnly, drainingProtobuf, healthyProtobuf),
+                (params, instances) -> instances.get(0),
+                new NoRetryStrategy());
+
+        StringValue result = ConsumerFilterPipeline.invoke(context, invocation -> {
+            int port = invocation.getSelectedInstance().getServicePort();
+            Assert.assertNotEquals("非 Protobuf 实例应在兼容性过滤阶段被剔除", 8001, port);
+            if (port == 8002) {
+                throw new ServerDrainingException("draining");
+            }
+            return StringValue.of("pb-failover-ok");
+        });
+
+        Assert.assertEquals("pb-failover-ok", result.getValue());
     }
 
     private RpcResponse invoke(RpcConfig config,

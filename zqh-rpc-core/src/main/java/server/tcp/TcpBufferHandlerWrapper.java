@@ -9,7 +9,7 @@ import protocol.ProtocolEndpointRole;
 import protocol.ProtocolMessageSerializerEnum;
 import protocol.ProtocolMessageStatusEnum;
 import protocol.ProtocolMessageTypeEnum;
-import protocol.v2.ProtocolV2Support;
+import protocol.protobuf.ProtobufProtocolSupport;
 
 /**
  * 装饰者模式（使用 recordParser 对原有的 buffer 处理能力进行增强）
@@ -104,8 +104,8 @@ public class TcpBufferHandlerWrapper implements Handler<Buffer> {
             throw new IllegalArgumentException("未知的消息状态: " + statusValue);
         }
 
-        // 4. 校验序列化器枚举值与 V2(Protobuf) 组合规则
-        boolean isProtobufCodec = serializer == ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID;
+        // 4. 校验序列化器枚举值与 Protobuf 组合规则
+        boolean isProtobufCodec = serializer == ProtobufProtocolSupport.CODEC_PROTOBUF_BINARY_ID;
         if (isProtobufCodec
                 && messageType != ProtocolMessageTypeEnum.REQUEST
                 && messageType != ProtocolMessageTypeEnum.RESPONSE) {

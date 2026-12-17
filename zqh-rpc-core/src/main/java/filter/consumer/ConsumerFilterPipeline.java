@@ -3,16 +3,15 @@ package filter.consumer;
 import filter.RpcFilter;
 import filter.RpcFilterChain;
 import filter.RpcInvocation;
-import model.RpcResponse;
 
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
-/** 消费端默认责任链及其固定执行顺序。 */
+/** 消费端统一责任链及其固定执行顺序，同时服务于 Java 代理模式与 Protobuf 模式。 */
 public final class ConsumerFilterPipeline {
 
-    private static final List<RpcFilter<ConsumerFilterContext, RpcResponse>> FILTERS =
+    private static final List<RpcFilter<ConsumerFilterContext, Object>> FILTERS =
             Collections.unmodifiableList(Arrays.asList(
                     new ConsumerLoggingFilter(),
                     new ClientRateLimitFilter(),
@@ -25,13 +24,16 @@ public final class ConsumerFilterPipeline {
     private ConsumerFilterPipeline() {
     }
 
-    public static RpcResponse invoke(ConsumerFilterContext context,
-                                     RpcInvocation<ConsumerFilterContext, RpcResponse> terminal)
+    @SuppressWarnings("unchecked")
+    public static <R> R invoke(ConsumerFilterContext context,
+                               RpcInvocation<ConsumerFilterContext, R> terminal)
             throws Exception {
-        return RpcFilterChain.of(FILTERS, terminal).proceed(context);
+        return (R) RpcFilterChain.<ConsumerFilterContext, Object>of(
+                FILTERS,
+                terminal::invoke).proceed(context);
     }
 
-    public static List<RpcFilter<ConsumerFilterContext, RpcResponse>> filters() {
+    public static List<RpcFilter<ConsumerFilterContext, Object>> filters() {
         return FILTERS;
     }
 }

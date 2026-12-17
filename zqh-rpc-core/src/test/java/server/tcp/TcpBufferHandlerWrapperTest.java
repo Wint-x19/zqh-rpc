@@ -12,7 +12,7 @@ import protocol.ProtocolEndpointRole;
 import protocol.ProtocolMessageSerializerEnum;
 import protocol.ProtocolMessageStatusEnum;
 import protocol.ProtocolMessageTypeEnum;
-import protocol.v2.ProtocolV2Support;
+import protocol.protobuf.ProtobufProtocolSupport;
 import server.TcpServerHandler;
 
 import java.util.concurrent.CompletableFuture;
@@ -301,12 +301,12 @@ public class TcpBufferHandlerWrapperTest {
                 4 * 1024 * 1024,
                 4102L), "服务端拒绝");
 
-        // V2(Protobuf) 组合规则：Protobuf Codec 不能与 NEGOTIATE / HEART_BEAT 组合
+        // Protobuf 组合规则：Protobuf Codec 不能与 NEGOTIATE / HEART_BEAT 组合
         assertHeaderRejected(serverWrapper, buildHeader(
                 ProtocolConstant.PROTOCOL_MAGIC,
                 ProtocolConstant.PROTOCOL_VERSION,
                 (byte) ProtocolMessageTypeEnum.NEGOTIATE.getKey(),
-                ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID,
+                ProtobufProtocolSupport.CODEC_PROTOBUF_BINARY_ID,
                 (byte) ProtocolMessageStatusEnum.OK.getValue(),
                 4 * 1024 * 1024,
                 4103L), "Protobuf");
@@ -314,7 +314,7 @@ public class TcpBufferHandlerWrapperTest {
                 ProtocolConstant.PROTOCOL_MAGIC,
                 ProtocolConstant.PROTOCOL_VERSION,
                 (byte) ProtocolMessageTypeEnum.HEART_BEAT.getKey(),
-                ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID,
+                ProtobufProtocolSupport.CODEC_PROTOBUF_BINARY_ID,
                 (byte) ProtocolMessageStatusEnum.OK.getValue(),
                 0,
                 4104L), "Protobuf");
@@ -336,7 +336,7 @@ public class TcpBufferHandlerWrapperTest {
                 ProtocolConstant.PROTOCOL_MAGIC,
                 ProtocolConstant.PROTOCOL_VERSION,
                 (byte) ProtocolMessageTypeEnum.RESPONSE.getKey(),
-                ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID,
+                ProtobufProtocolSupport.CODEC_PROTOBUF_BINARY_ID,
                 (byte) ProtocolMessageStatusEnum.OK.getValue(),
                 4 * 1024 * 1024,
                 4106L), "Protobuf");
@@ -350,7 +350,7 @@ public class TcpBufferHandlerWrapperTest {
                 ProtocolConstant.PROTOCOL_MAGIC,
                 ProtocolConstant.PROTOCOL_VERSION,
                 (byte) ProtocolMessageTypeEnum.REQUEST.getKey(),
-                ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID,
+                ProtobufProtocolSupport.CODEC_PROTOBUF_BINARY_ID,
                 (byte) ProtocolMessageStatusEnum.OK.getValue(),
                 4 * 1024 * 1024,
                 4107L), "Protobuf 客户端");

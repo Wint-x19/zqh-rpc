@@ -7,11 +7,11 @@ import com.google.protobuf.Descriptors;
 import config.RpcApplication;
 import config.RpcConfig;
 import model.ServiceMetaInfo;
-import protocol.v2.ProtocolV2Support;
+import protocol.protobuf.ProtobufProtocolSupport;
 import server.tcp.VertxProtobufClient;
 
 /**
- * 不依赖注册中心的 V2 Java 直连消费者，用于快速验证网络调用。
+ * 不依赖注册中心的 Protobuf Java 直连消费者，用于快速验证网络调用。
  */
 public class DirectProtobufConsumerExample {
 
@@ -32,7 +32,7 @@ public class DirectProtobufConsumerExample {
         provider.setServiceName(GET_USER_METHOD.getService().getFullName());
         provider.setServiceHost(host);
         provider.setServicePort(port);
-        ProtocolV2Support.applyProviderCapabilities(provider);
+        ProtobufProtocolSupport.applyProviderCapabilities(provider);
 
         try {
             GetUserRequest request = GetUserRequest.newBuilder()
@@ -44,7 +44,7 @@ public class DirectProtobufConsumerExample {
                     GET_USER_METHOD.getName(),
                     request,
                     GetUserResponse.getDefaultInstance());
-            System.out.println("V2 response: " + response.getName());
+            System.out.println("Protobuf response: " + response.getName());
         } finally {
             VertxProtobufClient.shutdown().get();
         }

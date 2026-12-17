@@ -14,8 +14,8 @@ import config.ConfigChangeWatcher;
 import model.ServiceMetaInfo;
 import lifecycle.ProviderShutdownManager;
 import protocol.ProtocolNegotiator;
-import protocol.v2.ProtobufServiceRegistry;
-import protocol.v2.ProtocolV2Support;
+import protocol.protobuf.ProtobufProtocolSupport;
+import protocol.protobuf.ProtobufServiceRegistry;
 import registry.LocalRegistry;
 import registry.Registry;
 import registry.RegistryFactory;
@@ -39,7 +39,7 @@ public class ProviderExample {
         String serviceName = UserService.class.getName();
         // 本地注册
         LocalRegistry.register(serviceName, UserServiceImpl.class);
-        // V2 使用显式处理器表，不从网络请求中接收 Java Class。
+        // Protobuf 跨语言模式使用显式处理器表，不从网络请求中接收 Java Class。
         ProtobufServiceRegistry.register(
                 GET_USER_METHOD,
                 GetUserRequest.getDefaultInstance(),
@@ -71,7 +71,7 @@ public class ProviderExample {
             protobufServiceMetaInfo.setServiceName(PROTOBUF_USER_SERVICE);
             protobufServiceMetaInfo.setServiceHost(rpcConfig.getServerHost());
             protobufServiceMetaInfo.setServicePort(rpcConfig.getServerPort());
-            ProtocolV2Support.applyProviderCapabilities(protobufServiceMetaInfo);
+            ProtobufProtocolSupport.applyProviderCapabilities(protobufServiceMetaInfo);
             registry.register(protobufServiceMetaInfo);
             ProviderShutdownManager.getInstance().trackRegisteredService(protobufServiceMetaInfo);
         } catch (Exception e) {

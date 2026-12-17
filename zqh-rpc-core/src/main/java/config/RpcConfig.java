@@ -54,9 +54,18 @@ public class RpcConfig {
      */
     private List<String> supportedSerializers = new ArrayList<>(Arrays.asList("jdk", "json", "kryo", "hessian"));
     /**
-     * 本节点支持的 V1 Java 序列化协议版本。version=2 为 Protobuf V2 保留。
+     * 本节点支持的线协议版本集合（当前固定支持版本 1）。
      */
     private List<Byte> supportedProtocolVersions = new ArrayList<>(Collections.singletonList((byte) 1));
+    /**
+     * 服务端业务执行线程池大小；0 表示直接在 Vert.x EventLoop 线程执行以保持极限低延迟，
+     * 大于 0 时将业务方法投递到有界工作线程池执行以隔离阻塞 IO。
+     */
+    private int serverWorkerThreads = 0;
+    /**
+     * 服务端业务执行线程池等待队列容量（仅在 serverWorkerThreads > 0 时生效）。
+     */
+    private int serverWorkerQueueCapacity = 1024;
     /**
      * RPC 请求等待超时时间。
      */

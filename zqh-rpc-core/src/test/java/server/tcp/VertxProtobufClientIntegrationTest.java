@@ -11,9 +11,9 @@ import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Test;
-import protocol.v2.ProtobufServiceRegistry;
-import protocol.v2.ProtocolV2Support;
-import protocol.v2.generated.RpcResponseEnvelope;
+import protocol.protobuf.ProtobufProtocolSupport;
+import protocol.protobuf.ProtobufServiceRegistry;
+import protocol.protobuf.generated.RpcResponseEnvelope;
 import ratelimit.RateLimitExceededException;
 import ratelimit.RateLimiterManager;
 import server.TcpServerHandler;
@@ -75,11 +75,11 @@ public class VertxProtobufClientIntegrationTest {
     }
 
     @Test
-    public void shouldCallV2ServiceAndReuseConnection() throws Exception {
+    public void shouldCallProtobufServiceAndReuseConnection() throws Exception {
         ServiceMetaInfo provider = new ServiceMetaInfo();
         provider.setServiceHost("127.0.0.1");
         provider.setServicePort(netServer.actualPort());
-        ProtocolV2Support.applyProviderCapabilities(provider);
+        ProtobufProtocolSupport.applyProviderCapabilities(provider);
 
         StringValue first = VertxProtobufClient.doRequest(
                 provider, SERVICE, METHOD, StringValue.of("first"),
@@ -91,7 +91,7 @@ public class VertxProtobufClientIntegrationTest {
         Assert.assertEquals("first", first.getValue());
         Assert.assertEquals("second", second.getValue());
         Assert.assertEquals(1, VertxProtobufClient.getConnectionCount());
-        Assert.assertTrue(ProtocolV2Support.isCompatible(provider));
+        Assert.assertTrue(ProtobufProtocolSupport.isCompatible(provider));
 
         RpcConfig activeConfig = RpcApplication.getRpcConfig();
         activeConfig.setServerRateLimitCapacity(1L);
@@ -105,7 +105,7 @@ public class VertxProtobufClientIntegrationTest {
             VertxProtobufClient.doRequest(
                     provider, SERVICE, METHOD, StringValue.of("rate-limited"),
                     StringValue.getDefaultInstance());
-            Assert.fail("V2 限流状态必须传播到客户端");
+            Assert.fail("Protobuf 限流状态必须传播到客户端");
         } catch (ExecutionException expected) {
             Assert.assertTrue(expected.getCause() instanceof RateLimitExceededException);
         }
@@ -114,7 +114,7 @@ public class VertxProtobufClientIntegrationTest {
             VertxProtobufClient.doRequest(
                     provider, SERVICE, "Missing", StringValue.of("invalid"),
                     StringValue.getDefaultInstance());
-            Assert.fail("服务端 V2 错误必须传播给客户端");
+            Assert.fail("服务端 Protobuf 错误必须传播给客户端");
         } catch (ExecutionException expected) {
             Assert.assertTrue(expected.getCause() instanceof ProtobufRpcException);
             ProtobufRpcException rpcException = (ProtobufRpcException) expected.getCause();
@@ -126,7 +126,7 @@ public class VertxProtobufClientIntegrationTest {
             VertxProtobufClient.doRequest(
                     provider, SERVICE, METHOD, StringValue.of("after-draining"),
                     StringValue.getDefaultInstance());
-            Assert.fail("V2 在第三阶段不能执行新的业务请求");
+            Assert.fail("Protobuf 在第三阶段不能执行新的业务请求");
         } catch (ExecutionException expected) {
             Assert.assertTrue(expected.getCause() instanceof ServerDrainingException);
         }

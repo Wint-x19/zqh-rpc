@@ -49,12 +49,12 @@ public class ServiceMetaInfo {
     private List<Byte> supportedProtocolVersions = new ArrayList<>();
 
     /**
-     * 实例支持的线上协议族，例如 wheel-rpc-v1 / wheel-rpc-v2。
+     * 实例支持的调用模式能力标识，例如 wheel-rpc-java / wheel-rpc-protobuf。
      */
     private List<String> supportedWireProtocols = new ArrayList<>();
 
     /**
-     * 契约类型，V2 使用 protobuf，V1 使用 Java 类型。
+     * 契约类型，例如 java / protobuf。
      */
     private List<String> supportedSchemas = new ArrayList<>();
 

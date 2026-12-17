@@ -1,4 +1,4 @@
-package protocol.v2;
+package protocol.protobuf;
 
 import model.ServiceMetaInfo;
 
@@ -10,24 +10,24 @@ import java.util.Locale;
 import java.util.Set;
 
 /**
- * Wheel-RPC V2 的跨语言能力声明。
+ * Protobuf 跨语言调用模式的能力声明与元数据工具。
  */
-public final class ProtocolV2Support {
+public final class ProtobufProtocolSupport {
 
-    public static final String WIRE_PROTOCOL_V1 = "wheel-rpc-v1";
-    public static final String WIRE_PROTOCOL_V2 = "wheel-rpc-v2";
+    public static final String WIRE_PROTOCOL_JAVA = "wheel-rpc-java";
+    public static final String WIRE_PROTOCOL_PROTOBUF = "wheel-rpc-protobuf";
     public static final String SCHEMA_JAVA = "java";
     public static final String SCHEMA_PROTOBUF = "protobuf";
-    public static final String SCHEMA_VERSION_V1 = "1";
+    public static final String SCHEMA_VERSION_1 = "1";
     public static final String CODEC_PROTOBUF_BINARY = "protobuf-binary";
     public static final byte CODEC_PROTOBUF_BINARY_ID = 4;
 
-    private ProtocolV2Support() {
+    private ProtobufProtocolSupport() {
     }
 
-    public static void applyV1ProviderCapabilities(ServiceMetaInfo metaInfo,
-                                                    List<String> serializers) {
-        add(metaInfo.getSupportedWireProtocols(), WIRE_PROTOCOL_V1);
+    public static void applyJavaProviderCapabilities(ServiceMetaInfo metaInfo,
+                                                     List<String> serializers) {
+        add(metaInfo.getSupportedWireProtocols(), WIRE_PROTOCOL_JAVA);
         add(metaInfo.getSupportedSchemas(), SCHEMA_JAVA);
         if (serializers != null) {
             for (String serializer : serializers) {
@@ -37,19 +37,19 @@ public final class ProtocolV2Support {
     }
 
     public static void applyProviderCapabilities(ServiceMetaInfo metaInfo) {
-        add(metaInfo.getSupportedWireProtocols(), WIRE_PROTOCOL_V2);
+        add(metaInfo.getSupportedWireProtocols(), WIRE_PROTOCOL_PROTOBUF);
         add(metaInfo.getSupportedSchemas(), SCHEMA_PROTOBUF);
-        add(metaInfo.getSupportedSchemaVersions(), SCHEMA_VERSION_V1);
+        add(metaInfo.getSupportedSchemaVersions(), SCHEMA_VERSION_1);
         add(metaInfo.getSupportedPayloadCodecs(), CODEC_PROTOBUF_BINARY);
     }
 
     /**
-     * 用于注册中心路由前筛选。无 V2 元数据的旧实例不会被误选。
+     * 用于注册中心路由前筛选。未声明 Protobuf 能力元数据的实例不会被误选。
      */
     public static boolean isCompatible(ServiceMetaInfo metaInfo) {
-        return contains(metaInfo.getSupportedWireProtocols(), WIRE_PROTOCOL_V2)
+        return contains(metaInfo.getSupportedWireProtocols(), WIRE_PROTOCOL_PROTOBUF)
                 && contains(metaInfo.getSupportedSchemas(), SCHEMA_PROTOBUF)
-                && contains(metaInfo.getSupportedSchemaVersions(), SCHEMA_VERSION_V1)
+                && contains(metaInfo.getSupportedSchemaVersions(), SCHEMA_VERSION_1)
                 && contains(metaInfo.getSupportedPayloadCodecs(), CODEC_PROTOBUF_BINARY);
     }
 

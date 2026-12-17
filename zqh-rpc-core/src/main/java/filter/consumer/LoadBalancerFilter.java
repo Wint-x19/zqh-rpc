@@ -6,7 +6,6 @@ import filter.ExceptionClassifier;
 import filter.RpcFilter;
 import filter.RpcFilterChain;
 import lifecycle.ServerDrainingException;
-import model.RpcResponse;
 import model.ServiceMetaInfo;
 import protocol.ProtocolNegotiationException;
 
@@ -15,13 +14,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** 负载均衡后遇到熔断、握手失败或连接写队列过载时，剔除当前节点并重新选址。 */
+/** 负载均衡后遇到熔断、握手失败、写队列过载或服务端排空时，剔除当前节点并重新选址。 */
 public final class LoadBalancerFilter
-        implements RpcFilter<ConsumerFilterContext, RpcResponse> {
+        implements RpcFilter<ConsumerFilterContext, Object> {
 
     @Override
-    public RpcResponse filter(ConsumerFilterContext context,
-                              RpcFilterChain<ConsumerFilterContext, RpcResponse> chain)
+    public Object filter(ConsumerFilterContext context,
+                         RpcFilterChain<ConsumerFilterContext, Object> chain)
             throws Exception {
         List<ServiceMetaInfo> remaining = new ArrayList<>(context.getCandidates());
         Exception lastUnavailable = null;
@@ -30,8 +29,8 @@ public final class LoadBalancerFilter
         ServerDrainingException lastDrainingFailure = null;
         boolean circuitRejected = false;
         Map<String, Object> requestParams = new HashMap<>();
-        requestParams.put("serviceName", context.getRequest().getServiceName());
-        requestParams.put("methodName", context.getRequest().getMethodName());
+        requestParams.put("serviceName", context.getServiceName());
+        requestParams.put("methodName", context.getMethodName());
 
         while (!remaining.isEmpty()) {
             ServiceMetaInfo selected = context.getLoadBalancer().select(requestParams, remaining);

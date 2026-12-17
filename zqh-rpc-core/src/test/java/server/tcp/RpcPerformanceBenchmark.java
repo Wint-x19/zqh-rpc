@@ -19,9 +19,9 @@ import protocol.ProtocolMessageSerializerEnum;
 import protocol.ProtocolMessageStatusEnum;
 import protocol.ProtocolMessageTypeEnum;
 import protocol.ProtocolNegotiator;
-import protocol.v2.ProtobufServiceRegistry;
-import protocol.v2.ProtocolV2Support;
-import protocol.v2.generated.RpcRequestEnvelope;
+import protocol.protobuf.ProtobufProtocolSupport;
+import protocol.protobuf.ProtobufServiceRegistry;
+import protocol.protobuf.generated.RpcRequestEnvelope;
 import retry.NoRetryStrategy;
 import server.VertxTcpServer;
 import timer.HashedWheelTimer;
@@ -447,13 +447,13 @@ public final class RpcPerformanceBenchmark {
                 .setMethod(V2_METHOD)
                 .setRequestType(StringValue.getDescriptor().getFullName())
                 .setPayload(StringValue.of(payload).toByteString())
-                .setSchemaVersion(ProtocolV2Support.SCHEMA_VERSION_V1)
+                .setSchemaVersion(ProtobufProtocolSupport.SCHEMA_VERSION_1)
                 .putAttachments("rpc-deadline-epoch-ms", "1700000000000")
                 .build();
         ProtocolMessage<RpcRequestEnvelope> message = new ProtocolMessage<>();
         message.setHeader(header(
                 ProtocolConstant.PROTOCOL_VERSION,
-                ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID,
+                ProtobufProtocolSupport.CODEC_PROTOBUF_BINARY_ID,
                 ProtocolMessageTypeEnum.REQUEST));
         message.setBody(request);
         System.out.println("WIRE codec=protobuf requestFrameBytes="
@@ -488,7 +488,7 @@ public final class RpcPerformanceBenchmark {
         meta.setServiceName(SERVICE);
         meta.setServiceHost("127.0.0.1");
         meta.setServicePort(port);
-        ProtocolV2Support.applyProviderCapabilities(meta);
+        ProtobufProtocolSupport.applyProviderCapabilities(meta);
         return meta;
     }
 

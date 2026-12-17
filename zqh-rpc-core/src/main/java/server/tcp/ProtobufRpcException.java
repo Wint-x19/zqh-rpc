@@ -1,9 +1,9 @@
 package server.tcp;
 
-import protocol.v2.generated.RpcResponseEnvelope;
+import protocol.protobuf.generated.RpcResponseEnvelope;
 
 /**
- * 语言无关的 V2 RPC 错误，不携带服务端 Java Exception 对象。
+ * 语言无关的 Protobuf RPC 错误，不携带服务端 Java Exception 对象。
  */
 public class ProtobufRpcException extends RuntimeException {
 

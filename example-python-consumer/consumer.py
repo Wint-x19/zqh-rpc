@@ -4,7 +4,7 @@ import struct
 import time
 
 from generated import user_service_pb2
-from generated import wheel_rpc_v2_pb2
+from generated import wheel_rpc_pb2
 
 
 MAGIC = 1
@@ -34,7 +34,7 @@ def get_user(host, port, name):
     method_descriptor = user_service_pb2.DESCRIPTOR \
         .services_by_name["UserService"].methods_by_name["GetUser"]
     business_request = user_service_pb2.GetUserRequest(name=name)
-    envelope = wheel_rpc_v2_pb2.RpcRequestEnvelope(
+    envelope = wheel_rpc_pb2.RpcRequestEnvelope(
         service=method_descriptor.containing_service.full_name,
         method=method_descriptor.name,
         request_type=method_descriptor.input_type.full_name,
@@ -70,10 +70,10 @@ def get_user(host, port, name):
         if body_length > MAX_BODY_LENGTH:
             raise ValueError("RPC response body exceeds 8 MiB")
 
-        response_envelope = wheel_rpc_v2_pb2.RpcResponseEnvelope()
+        response_envelope = wheel_rpc_pb2.RpcResponseEnvelope()
         response_envelope.ParseFromString(receive_exact(connection, body_length))
         if status != STATUS_OK or response_envelope.status != \
-                wheel_rpc_v2_pb2.RpcResponseEnvelope.OK:
+                wheel_rpc_pb2.RpcResponseEnvelope.OK:
             raise RuntimeError(
                 f"RPC failed ({response_envelope.status}): {response_envelope.message}"
             )
@@ -91,4 +91,4 @@ if __name__ == "__main__":
     rpc_host = os.getenv("WHEEL_RPC_HOST", "127.0.0.1")
     rpc_port = int(os.getenv("WHEEL_RPC_PORT", "8087"))
     result = get_user(rpc_host, rpc_port, "python-client")
-    print(f"V2 response: {result.name}")
+    print(f"Protobuf response: {result.name}")

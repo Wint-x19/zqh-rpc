@@ -21,8 +21,8 @@ import protocol.ProtocolMessageStatusEnum;
 import protocol.ProtocolMessageTypeEnum;
 import protocol.ProtocolNegotiationRequest;
 import protocol.ProtocolNegotiationResponse;
-import protocol.v2.ProtocolV2Support;
-import protocol.v2.generated.RpcResponseEnvelope;
+import protocol.protobuf.ProtobufProtocolSupport;
+import protocol.protobuf.generated.RpcResponseEnvelope;
 import server.tcp.TcpBufferHandlerWrapper;
 
 import java.util.Collections;
@@ -121,7 +121,7 @@ public class TcpServerHandlerFastRejectTest {
         try {
             byte[] corruptedProtobuf = new byte[]{(byte) 0xFF, (byte) 0xFF, (byte) 0xFF, (byte) 0xFF};
             Buffer frame = buildRawRequestFrame(
-                    ProtocolV2Support.CODEC_PROTOBUF_BINARY_ID,
+                    ProtobufProtocolSupport.CODEC_PROTOBUF_BINARY_ID,
                     5002L,
                     corruptedProtobuf);
             socket.write(frame);

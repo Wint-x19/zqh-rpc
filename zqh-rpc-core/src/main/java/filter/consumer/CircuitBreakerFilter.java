@@ -8,17 +8,16 @@ import filter.ExceptionClassifier;
 import filter.RpcFilter;
 import filter.RpcFilterChain;
 import lifecycle.ServerDrainingException;
-import model.RpcResponse;
 import model.ServiceMetaInfo;
 import protocol.ProtocolNegotiationException;
 import ratelimit.RateLimitExceededException;
 
 public final class CircuitBreakerFilter
-        implements RpcFilter<ConsumerFilterContext, RpcResponse> {
+        implements RpcFilter<ConsumerFilterContext, Object> {
 
     @Override
-    public RpcResponse filter(ConsumerFilterContext context,
-                              RpcFilterChain<ConsumerFilterContext, RpcResponse> chain)
+    public Object filter(ConsumerFilterContext context,
+                         RpcFilterChain<ConsumerFilterContext, Object> chain)
             throws Exception {
         if (!context.getConfig().isCircuitBreakerEnabled()) {
             return chain.proceed(context);
@@ -33,14 +32,15 @@ public final class CircuitBreakerFilter
             throw new CircuitBreakerOpenException("服务实例已熔断: " + instanceKey);
         }
         try {
-            RpcResponse response = chain.proceed(context);
+            Object response = chain.proceed(context);
             breaker.onSuccess();
             return response;
         } catch (Exception exception) {
             if (ExceptionClassifier.hasCause(exception, ProtocolNegotiationException.class)
                     || ExceptionClassifier.hasCause(exception, RateLimitExceededException.class)
                     || ExceptionClassifier.hasCause(exception, IoBackpressureException.class)
-                    || ExceptionClassifier.hasCause(exception, ServerDrainingException.class)) {
+                    || ExceptionClassifier.hasCause(exception, ServerDrainingException.class)
+                    || ExceptionClassifier.hasCause(exception, InterruptedException.class)) {
                 breaker.onIgnored();
             } else {
                 breaker.onFailure();

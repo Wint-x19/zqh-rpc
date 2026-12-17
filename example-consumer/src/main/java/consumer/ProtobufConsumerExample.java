@@ -11,7 +11,7 @@ import registry.RegistryFactory;
 import server.tcp.VertxProtobufClient;
 
 /**
- * Wheel-RPC V2 Java 消费端。Python 示例使用完全相同的线格式。
+ * Wheel-RPC Protobuf Java 消费端。Python 示例使用完全相同的线格式。
  */
 public class ProtobufConsumerExample {
 
@@ -30,7 +30,7 @@ public class ProtobufConsumerExample {
                     GET_USER_METHOD,
                     request,
                     GetUserResponse.getDefaultInstance());
-            System.out.println("V2 response: " + response.getName());
+            System.out.println("Protobuf response: " + response.getName());
         } finally {
             try {
                 Registry registry = RegistryFactory.getInstance(
